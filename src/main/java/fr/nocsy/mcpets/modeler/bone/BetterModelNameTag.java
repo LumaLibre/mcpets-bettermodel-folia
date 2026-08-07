@@ -1,7 +1,7 @@
 package fr.nocsy.mcpets.modeler.bone;
 
 import kr.toxicity.model.api.nms.ModelNametag;
-import net.kyori.adventure.text.minimessage.MiniMessage;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 
 public class BetterModelNameTag implements AbstractNameTag {
 
@@ -13,8 +13,7 @@ public class BetterModelNameTag implements AbstractNameTag {
 
     @Override
     public void setString(String string) {
-        MiniMessage mm = MiniMessage.miniMessage();
-        delegate.component(mm.deserialize(string));
+        delegate.component(LegacyComponentSerializer.legacySection().deserialize(string));
     }
 
     @Override

@@ -3,12 +3,13 @@ package fr.nocsy.mcpets.data.editor;
 import lombok.Getter;
 import org.bukkit.entity.Player;
 
-import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class EditorConversation {
 
-    private static HashMap<UUID, EditorConversation> conversations = new HashMap<>();
+    private static final Map<UUID, EditorConversation> conversations = new ConcurrentHashMap<>();
 
     @Getter
     private Player player;
@@ -52,5 +53,14 @@ public class EditorConversation {
         conversations.remove(player.getUniqueId());
         player.sendMessage("§aThe value for \"§e" + editorItem.getId().replace("_", " ").toLowerCase() + "§a\" was changed successfully!");
         player.sendMessage("§aDon't forget to §nreload§a MCPets for the changes to take effect.");
+    }
+
+    /**
+     * Clear all active editor conversations.
+     * Called on plugin disable to prevent {@link IllegalStateException} (zip file closed)
+     * that occurs when a listener tries to load a class from an already unloaded JAR.
+     */
+    public static void clearAll() {
+        conversations.clear();
     }
 }

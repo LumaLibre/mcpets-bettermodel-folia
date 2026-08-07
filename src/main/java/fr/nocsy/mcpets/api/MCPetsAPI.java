@@ -1,14 +1,14 @@
 package fr.nocsy.mcpets.api;
 
-import fr.nocsy.mcpets.MCPets;
-import fr.nocsy.mcpets.data.SpawnResult;
-import fr.nocsy.mcpets.data.Pet;
-import org.bukkit.entity.Player;
-
-import java.util.List;
 import java.util.Map;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+
+import fr.nocsy.mcpets.MCPets;
+import fr.nocsy.mcpets.data.Pet;
+import fr.nocsy.mcpets.data.SpawnResult;
+import org.bukkit.entity.Player;
 
 public class MCPetsAPI {
 
@@ -22,22 +22,34 @@ public class MCPetsAPI {
     /**
      * Returns pet object instance | not an active pet instance
      */
-    public static Pet getObjectPet(String id) {
+    public static Pet getObjectPet(final String id) {
         return Pet.getFromId(id);
     }
 
     /**
-     * Returns the pet associated to the player if it has one.
+     * Returns the first active pet for the player if they have one.
      * Returns null if no pet is attached to the player.
+     * @deprecated Use getActivePetsForPlayer() for multiple pets support
      */
-    public static Pet getActivePet(UUID playerUUID) {
-        return Pet.getActivePets().get(playerUUID);
+    @Deprecated
+    public static Pet getActivePet(final UUID playerUUID) {
+        final List<Pet> pets = Pet.getActivePets().get(playerUUID);
+        return (pets != null && !pets.isEmpty()) ? pets.getFirst() : null;
     }
 
     /**
-     * Returns the map where Key=UuidPlayer | Value=Pet
+     * Returns all active pets for the player.
      */
-    public static Map<UUID, Pet> getActivePets() {
+    public static List<Pet> getActivePetsForPlayer(final UUID playerUUID) {
+        return Pet.getActivePetsForOwner(playerUUID);
+    }
+
+    /**
+     * Returns the map where Key=UuidPlayer | Value=List<Pet>
+     * @deprecated API signature changed - returns Map<UUID, List<Pet>> now
+     */
+    @Deprecated
+    public static Map<UUID, List<Pet>> getActivePets() {
         return Pet.getActivePets();
     }
 
@@ -51,7 +63,7 @@ public class MCPetsAPI {
     /**
      * Get the list of pet that are available to the specified player (permission based)
      */
-    public static List<Pet> getAvailablePets(Player p) {
+    public static List<Pet> getAvailablePets(final Player p) {
         return Pet.getAvailablePets(p);
     }
 
@@ -59,8 +71,18 @@ public class MCPetsAPI {
      * Set the active pet of the player
      * Returns a value giving what happened after calling the method
      */
-    public static CompletableFuture<SpawnResult> setActivePet(Pet pet, Player p, boolean checkPermission) {
+    public static CompletableFuture<SpawnResult> setActivePet(final Pet pet, final Player p, final boolean checkPermission) {
         pet.setCheckPermission(checkPermission);
-        return pet.spawn(p.getLocation(), true);
+        final CompletableFuture<SpawnResult> future = new CompletableFuture<>();
+        final Runnable unavailable = () -> future.complete(SpawnResult.OWNER_NULL);
+        MCPets.getScheduler().runAtEntityWithFallback(p, task ->
+                pet.spawn(p, p.getLocation()).whenComplete((result, throwable) -> {
+                    if (throwable != null) future.completeExceptionally(throwable);
+                    else future.complete(result);
+                }), unavailable).whenComplete((result, throwable) -> {
+                    if (throwable != null) future.completeExceptionally(throwable);
+                    else if (result != com.tcoded.folialib.enums.EntityTaskResult.SUCCESS) unavailable.run();
+                });
+        return future;
     }
 }

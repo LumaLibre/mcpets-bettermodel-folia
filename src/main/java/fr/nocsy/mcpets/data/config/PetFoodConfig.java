@@ -9,10 +9,10 @@ import java.util.*;
 
 public class PetFoodConfig extends AbstractConfig {
 
-    private static PetFoodConfig instance;
+    private static volatile PetFoodConfig instance;
 
     @Getter
-    private HashMap<String, PetFood> petFoods;
+    private volatile HashMap<String, PetFood> petFoods;
 
     private PetFoodConfig() {
         petFoods = new HashMap<>();
@@ -40,7 +40,7 @@ public class PetFoodConfig extends AbstractConfig {
     public void reload() {
 
         loadConfig();
-        petFoods = new HashMap<>();
+        final HashMap<String, PetFood> loadedPetFoods = new HashMap<>();
 
         for (String key : getConfig().getKeys(false)) {
             String id = Optional.ofNullable(getConfig().getString(key + ".ItemId")).orElse("None set");
@@ -74,8 +74,9 @@ public class PetFoodConfig extends AbstractConfig {
                     petIds,
                     duration
             );
-            petFoods.put(key, petFood);
+            loadedPetFoods.put(key, petFood);
         }
+        petFoods = loadedPetFoods;
 
     }
 

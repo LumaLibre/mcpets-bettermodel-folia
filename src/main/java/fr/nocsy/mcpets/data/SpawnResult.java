@@ -10,7 +10,8 @@ public enum SpawnResult {
     OWNER_NULL(-1),
     MYTHIC_MOB_NULL(-2),
     NO_MOB_MATCH(-3),
-    NOT_ALLOWED(-4);
+    NOT_ALLOWED(-4),
+    MAX_ACTIVE_PETS_REACHED(-5);
 
     @Getter
     private final int value;

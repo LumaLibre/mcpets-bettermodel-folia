@@ -1,6 +1,7 @@
 package fr.nocsy.mcpets.commands.mcpets;
 
 import fr.nocsy.mcpets.PPermission;
+import fr.nocsy.mcpets.MCPets;
 import fr.nocsy.mcpets.commands.AArgument;
 import fr.nocsy.mcpets.data.Pet;
 import fr.nocsy.mcpets.data.config.FormatArg;
@@ -12,7 +13,7 @@ import org.bukkit.entity.Player;
 public class ArgumentSpawn extends AArgument {
 
     public ArgumentSpawn(CommandSender sender, String[] args) {
-        super("spawn", new int[]{4, 5}, sender, args);
+        super("spawn", new int[]{4, 5}, sender, args, "/mcpets spawn <petId> <player> <checkPermission> [-s]");
     }
 
     @Override
@@ -29,7 +30,7 @@ public class ArgumentSpawn extends AArgument {
 
         Player target = Bukkit.getPlayer(playerName);
         if (target == null) {
-            Language.PLAYER_NOT_CONNECTED.sendMessageFormated(sender, new FormatArg("%player%", playerName));
+            Language.PLAYER_NOT_CONNECTED.sendMessageFormatted(sender, new FormatArg("%player%", playerName));
             return;
         }
 
@@ -41,14 +42,16 @@ public class ArgumentSpawn extends AArgument {
         Pet pet = petObject.copy();
 
         boolean checkPermission = booleanValue.equalsIgnoreCase("true");
-        if (checkPermission && !target.hasPermission(pet.getPermission())) {
-            Language.NOT_ALLOWED.sendMessage(target);
-            return;
-        }
-        pet.setCheckPermission(checkPermission);
-        if (silent)
-            pet.spawn(target, target.getLocation());
-        else
-            pet.spawnWithMessage(target);
+        MCPets.getScheduler().runAtEntity(target, task -> {
+            if (checkPermission && !target.hasPermission(pet.getPermission())) {
+                Language.NOT_ALLOWED.sendMessage(target);
+                return;
+            }
+            pet.setCheckPermission(checkPermission);
+            if (silent)
+                pet.spawn(target, target.getLocation());
+            else
+                pet.spawnWithMessage(target);
+        });
     }
 }

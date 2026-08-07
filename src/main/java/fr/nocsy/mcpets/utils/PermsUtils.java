@@ -8,6 +8,7 @@ import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 
 public class PermsUtils {
 
@@ -21,13 +22,51 @@ public class PermsUtils {
             return true;
         }
 
-        if (Bukkit.getPlayer(uuid) != null) {
+        final Player player = Bukkit.getPlayer(uuid);
+        if (player != null) {
             // This is not saved in any file, just in the MCPets instance so it's not a viable solution
             // Hence we return false
-            Bukkit.getPlayer(uuid).addAttachment(MCPets.getInstance(), permission, true);
+            if (MCPets.getScheduler().isOwnedByCurrentRegion(player)) {
+                player.addAttachment(MCPets.getInstance(), permission, true);
+            } else {
+                MCPets.getScheduler().runAtEntity(player,
+                        task -> player.addAttachment(MCPets.getInstance(), permission, true));
+            }
             return false;
         }
         return false;
+    }
+
+    /**
+     * Give permission async, returning a future that completes when LuckPerms has applied the change.
+     */
+    protected static CompletableFuture<Void> givePermissionAsync(UUID uuid, String permission) {
+        if (MCPets.getLuckPerms() != null) {
+            return MCPets.getLuckPerms().getUserManager().modifyUser(uuid, user -> user.data().add(Node.builder(permission).build()));
+        }
+
+        final Player player = Bukkit.getPlayer(uuid);
+        if (player == null) return CompletableFuture.completedFuture(null);
+
+        final CompletableFuture<Void> future = new CompletableFuture<>();
+        MCPets.getScheduler().runAtEntityWithFallback(player, task -> {
+            player.addAttachment(MCPets.getInstance(), permission, true);
+            future.complete(null);
+        }, () -> future.complete(null)).whenComplete((result, throwable) -> {
+            if (throwable != null) future.completeExceptionally(throwable);
+            else if (result != com.tcoded.folialib.enums.EntityTaskResult.SUCCESS) future.complete(null);
+        });
+        return future;
+    }
+
+    /**
+     * Remove permission async, returning a future that completes when LuckPerms has applied the change.
+     */
+    protected static CompletableFuture<Void> removePermissionAsync(UUID uuid, String permission) {
+        if (MCPets.getLuckPerms() != null) {
+            return MCPets.getLuckPerms().getUserManager().modifyUser(uuid, user -> user.data().remove(Node.builder(permission).build()));
+        }
+        return CompletableFuture.completedFuture(null);
     }
 
     /**
@@ -54,7 +93,7 @@ public class PermsUtils {
         }
 
         Player p = Bukkit.getPlayer(uuid);
-        if (p != null) {
+        if (p != null && MCPets.getScheduler().isOwnedByCurrentRegion(p)) {
             return p.hasPermission(permission);
         }
 

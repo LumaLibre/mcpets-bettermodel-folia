@@ -9,7 +9,7 @@ import org.bukkit.event.entity.EntityDismountEvent;
 import java.util.UUID;
 
 public class VanillaDismountListener implements Listener {
-	
+
 	@EventHandler
 	public void onDismount(EntityDismountEvent e) {
 		var entity = e.getEntity();
@@ -17,7 +17,6 @@ public class VanillaDismountListener implements Listener {
 			return;
 
 		UUID petUUID = e.getDismounted().getUniqueId();
-
-		MCPets.getModeler().dismount(petUUID, entity);
+		MCPets.getModeler().handleVanillaDismount(petUUID, entity);
 	}
 }

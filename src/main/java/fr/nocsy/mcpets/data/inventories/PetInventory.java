@@ -3,13 +3,10 @@ package fr.nocsy.mcpets.data.inventories;
 import fr.nocsy.mcpets.MCPets;
 import fr.nocsy.mcpets.data.Pet;
 import fr.nocsy.mcpets.data.config.FormatArg;
-import fr.nocsy.mcpets.data.config.GlobalConfig;
 import fr.nocsy.mcpets.data.config.Language;
 import fr.nocsy.mcpets.data.sql.PlayerData;
-import fr.nocsy.mcpets.data.sql.PlayerDataNoDatabase;
 import fr.nocsy.mcpets.utils.BukkitSerialization;
 import lombok.Getter;
-import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
@@ -18,13 +15,14 @@ import org.jetbrains.annotations.NotNull;
 
 import javax.annotation.Nullable;
 import java.io.IOException;
-import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class PetInventory {
 
     @Getter
-    private static HashMap<UUID, HashMap<String, PetInventory>> petInventories = new HashMap<>();
+    private static final Map<UUID, Map<String, PetInventory>> petInventories = new ConcurrentHashMap<>();
 
     @Getter
     private Inventory inventory;
@@ -43,7 +41,7 @@ public class PetInventory {
 
         String title = Language.PET_INVENTORY_TITLE.getMessageFormatted(new FormatArg("%pet%", pet.getIcon().getItemMeta().getDisplayName()));
 
-        this.inventory = Bukkit.createInventory(null, pet.getInventorySize(), title);
+        this.inventory = new PetInventoryHolder(pet.getInventorySize(), title, PetInventoryHolder.Type.PET_INVENTORY_MENU).getInventory();
         if (premadeInventory != null) {
             if (premadeInventory.getContents().length <= inventory.getContents().length)
                 inventory.setContents(premadeInventory.getContents());
@@ -55,16 +53,12 @@ public class PetInventory {
             }
         }
 
-        HashMap<String, PetInventory> builtIn = petInventories.get(pet.getOwner());
-        if (builtIn == null) {
-            HashMap<String, PetInventory> map = new HashMap<>();
-            map.put(pet.getId(), this);
-            petInventories.put(pet.getOwner(), map);
-        }
-        else {
-            builtIn.put(pet.getId(), this);
-            petInventories.put(pet.getOwner(), builtIn);
-        }
+        petInventories.computeIfAbsent(pet.getOwner(), ignored -> new ConcurrentHashMap<>())
+                .put(pet.getId(), this);
+    }
+
+    public static void removePlayer(UUID owner) {
+        petInventories.remove(owner);
     }
 
     public static PetInventory get(UUID owner, String petId) {
@@ -84,7 +78,7 @@ public class PetInventory {
             return null;
         if (pet.getInventorySize() <= 0)
             return null;
-        HashMap<String, PetInventory> registeredMap = petInventories.get(pet.getOwner());
+        final Map<String, PetInventory> registeredMap = petInventories.get(pet.getOwner());
         if (registeredMap != null
                 && registeredMap.get(pet.getId()) != null
                 && registeredMap.get(pet.getId()).getInventory().getSize() == pet.getInventorySize()) {
@@ -95,7 +89,19 @@ public class PetInventory {
         if (registeredMap != null && registeredMap.get(pet.getId()) != null) {
             inv = registeredMap.get(pet.getId()).getInventory();
         }
-        return new PetInventory(pet, inv, pet.getOwner());
+        if (inv != null) return new PetInventory(pet, inv, pet.getOwner());
+
+        final PlayerData data = PlayerData.get(pet.getOwner());
+        final String serialized = data.getMapOfRegisteredInventories().get(pet.getId());
+        if (serialized != null) {
+            try {
+                final PetInventory restored = unserialize(pet.getId() + ";" + serialized, pet.getOwner());
+                if (restored != null) return restored;
+            } catch (final IllegalArgumentException ignored) {
+                // Fall through to a fresh inventory when persisted data is invalid.
+            }
+        }
+        return new PetInventory(pet, null, pet.getOwner());
     }
 
     public void setInventory(Inventory inventory) {
@@ -158,12 +164,9 @@ public class PetInventory {
      */
     public void close(Player p) {
         p.setMetadata("MCPets;petInventory", new FixedMetadataValue(MCPets.getInstance(), null));
-        new Thread(() -> {
-            if (!GlobalConfig.getInstance().isDatabaseSupport())
-                PlayerDataNoDatabase.get(p.getUniqueId()).save();
-            else
-                PlayerData.saveDB();
-        }).start();
+        final PlayerData data = PlayerData.get(p.getUniqueId());
+        data.setPetInventory(this);
+        data.save();
     }
 
     /**
@@ -172,13 +175,13 @@ public class PetInventory {
      */
     public static PetInventory fromCurrentView(Player p) {
         if (p.hasMetadata("MCPets;petInventory")) {
-            if (p.getMetadata("MCPets;petInventory").size() > 0 &&
-                p.getMetadata("MCPets;petInventory").get(0) != null &&
-                p.getMetadata("MCPets;petInventory").get(0).value() instanceof String)
+            if (!p.getMetadata("MCPets;petInventory").isEmpty() &&
+                p.getMetadata("MCPets;petInventory").getFirst() != null &&
+                p.getMetadata("MCPets;petInventory").getFirst().value() instanceof String)
             {
-                String petId = (String)p.getMetadata("MCPets;petInventory").get(0).value();
+                String petId = (String)p.getMetadata("MCPets;petInventory").getFirst().value();
                 UUID owner = p.getUniqueId();
-                HashMap<String, PetInventory> map = petInventories.get(owner);
+                Map<String, PetInventory> map = petInventories.get(owner);
                 if (map != null) {
                     return map.get(petId);
                 }

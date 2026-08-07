@@ -5,11 +5,13 @@ import lombok.Setter;
 import org.bukkit.entity.Player;
 
 import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class EditorEditing {
 
-    private static HashMap<UUID, EditorEditing> editing = new HashMap<>();
+    private static final Map<UUID, EditorEditing> editing = new ConcurrentHashMap<>();
 
     @Getter
     @Setter
@@ -22,8 +24,6 @@ public class EditorEditing {
     private HashMap<Integer, String> editorMapping = new HashMap<>();
 
     public static EditorEditing get(Player p) {
-        if (!editing.containsKey(p.getUniqueId()))
-            editing.put(p.getUniqueId(), new EditorEditing());
-        return editing.get(p.getUniqueId());
+        return editing.computeIfAbsent(p.getUniqueId(), ignored -> new EditorEditing());
     }
 }

@@ -1,13 +1,12 @@
 package fr.nocsy.mcpets.data.sql;
 
 import fr.nocsy.mcpets.data.config.AbstractConfig;
-import fr.nocsy.mcpets.data.inventories.PetInventory;
 import fr.nocsy.mcpets.data.livingpets.PetStats;
 import lombok.Getter;
 import lombok.Setter;
 
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -23,6 +22,9 @@ public class PlayerDataNoDatabase extends AbstractConfig {
     @Getter
     @Setter
     public ConcurrentHashMap<String, String> mapOfRegisteredInventories = new ConcurrentHashMap<>();
+    @Getter
+    @Setter
+    private String lastActivePet;
 
     private PlayerDataNoDatabase(UUID uuid) {
         this.uuid = uuid;
@@ -49,12 +51,31 @@ public class PlayerDataNoDatabase extends AbstractConfig {
             getConfig().set("Inventories", new ArrayList<String>());
         if (getConfig().get("PetStats") == null)
             getConfig().set("PetStats", new ArrayList<String>());
+        if (getConfig().get("LastActivePet") == null)
+            getConfig().set("LastActivePet", "");
 
         reload();
     }
 
     @Override
     public void save() {
+        final List<String> stats = PetStats.getPetStats(uuid).stream()
+                .map(PetStats::serialize)
+                .toList();
+        saveWithStats(stats);
+    }
+
+    public void saveSnapshot(final ConcurrentHashMap<String, String> names,
+                             final ConcurrentHashMap<String, String> inventories,
+                             final List<String> serializedStats,
+                             final String activePet) {
+        mapOfRegisteredNames = names;
+        mapOfRegisteredInventories = inventories;
+        lastActivePet = activePet;
+        saveWithStats(serializedStats);
+    }
+
+    private void saveWithStats(final List<String> serializedStats) {
 
         ArrayList<String> serializedNamesMap = new ArrayList<>();
 
@@ -67,28 +88,16 @@ public class PlayerDataNoDatabase extends AbstractConfig {
         getConfig().set("Names", serializedNamesMap);
 
         ArrayList<String> serializedInventoriesMap = new ArrayList<>();
-        mapOfRegisteredInventories.clear();
-        if (PetInventory.getPetInventories().containsKey(uuid)) {
-            HashMap<String, PetInventory> inventories = PetInventory.getPetInventories().get(uuid);
-            for (String petId : inventories.keySet()) {
-                mapOfRegisteredInventories.put(petId, inventories.get(petId).serialize());
-                String seriaInv = mapOfRegisteredInventories.get(petId);
-                String seria = petId + ";" + seriaInv;
-                serializedInventoriesMap.add(seria);
-            }
+        for (final var entry : mapOfRegisteredInventories.entrySet()) {
+            serializedInventoriesMap.add(entry.getKey() + ";" + entry.getValue());
         }
 
         getConfig().set("Inventories", serializedInventoriesMap);
 
 
-        ArrayList<String> serializedStatsMap = new ArrayList<>();
+        getConfig().set("PetStats", new ArrayList<>(serializedStats));
 
-        for (PetStats stats : PetStats.getPetStats(uuid)) {
-            serializedStatsMap.add(stats.serialize());
-        }
-
-        getConfig().set("PetStats", serializedStatsMap);
-
+        getConfig().set("LastActivePet", lastActivePet);
         super.save();
     }
 
@@ -97,7 +106,7 @@ public class PlayerDataNoDatabase extends AbstractConfig {
         // Unserialize the pet stats first, coz it influences the inventories
         PetStats.remove(uuid);
         for (String seria : getConfig().getStringList("PetStats")) {
-            PetStats stats = PetStats.unzerialize(seria);
+            PetStats stats = PetStats.unserialize(seria);
             if (stats == null)
                 continue;
             stats.launchTimers();
@@ -122,7 +131,7 @@ public class PlayerDataNoDatabase extends AbstractConfig {
             String seriaInventory = table[1];
 
             mapOfRegisteredInventories.put(id, seriaInventory);
-            PetInventory.unserialize(seria, uuid);
         }
+        lastActivePet = getConfig().getString("LastActivePet");
     }
 }

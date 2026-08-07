@@ -2,39 +2,70 @@ package fr.nocsy.mcpets.modeler;
 
 import fr.nocsy.mcpets.data.Pet;
 import fr.nocsy.mcpets.modeler.bone.AbstractNameTag;
-import fr.nocsy.mcpets.modeler.listeners.ModelListener;
-import io.lumine.mythic.core.mobs.ActiveMob;
-import lombok.Getter;
-import org.bukkit.Location;
 import org.bukkit.entity.Entity;
-import org.jetbrains.annotations.Nullable;
+import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.UUID;
-import java.util.function.Predicate;
 
-public abstract class AbstractModeler {
+/**
+ * Abstraction layer over ModelEngine / BetterModel APIs.
+ * Allows the plugin to work with either modeler transparently.
+ */
+public interface AbstractModeler {
 
-    @Getter
-    private final ModelListener listener;
+    /**
+     * Mount an entity as driver on the pet's model.
+     * @return true if mounting succeeded
+     */
+    boolean mountDriver(UUID petUUID, Entity rider, String mountType);
 
-    protected AbstractModeler(ModelListener listener) {
-        this.listener = listener;
-    }
+    /**
+     * Check if the given entity is currently mounted as driver on the pet.
+     */
+    boolean hasMount(UUID petUUID, Entity rider);
 
-    public abstract void removeModeledEntity(UUID uuid);
+    /**
+     * Dismount a specific rider from the pet.
+     */
+    void dismountRider(UUID petUUID, Entity rider);
 
-    public abstract void dismountAll(UUID uuid);
+    /**
+     * Dismount all riders from the pet.
+     */
+    void dismountAll(UUID petUUID);
 
-    public abstract void dismount(UUID uuid, Entity dismounter);
+    /**
+     * Remove the modeled entity from the modeler's registry (cleanup on despawn).
+     */
+    void removeModel(UUID petUUID);
 
-    public abstract boolean addPassenger(ActiveMob activeMob, Entity mounter, String mountType);
+    /**
+     * Get the nametag bone for the pet, or null if none exists.
+     */
+    AbstractNameTag getNameTag(UUID petUUID);
 
-    public abstract boolean supportsMount(String mountType);
+    /**
+     * Check if the given mount type string is supported/registered.
+     */
+    boolean supportsMount(String mountType);
 
-    public abstract boolean isPassenger(UUID uuid, Entity entity);
+    /**
+     * Handle vanilla dismount event: properly dismount the entity from the model.
+     */
+    void handleVanillaDismount(UUID petUUID, Entity rider);
 
-    public abstract @Nullable AbstractNameTag getNameTag(UUID uuid);
+    /**
+     * Check if the pet is currently using a flying mount controller.
+     */
+    boolean isFlyingMount(Pet pet, UUID owner);
 
-    public abstract void dismountFlying(Pet pet, UUID owner, Predicate<Location> predicate);
+    /**
+     * Register modeler-specific event listeners (ModelMountEvent, ModelDismountEvent, etc.)
+     */
+    void registerListeners(JavaPlugin plugin);
 
+    /**
+     * Unregister modeler-specific event listeners (cleanup on disable).
+     */
+    void unregisterListeners();
 }

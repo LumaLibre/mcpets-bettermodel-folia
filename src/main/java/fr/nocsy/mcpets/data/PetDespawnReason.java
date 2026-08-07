@@ -4,7 +4,6 @@ import lombok.Getter;
 
 public enum PetDespawnReason {
 
-    @Deprecated(forRemoval = true)
     TELEPORT("teleport"),
     DEATH("death"),
     REVOKE("revoke"),
@@ -30,7 +29,8 @@ public enum PetDespawnReason {
     ACTIVE_MOB_LINKAGE_FAILED("link to the activeMob failed"),
     PETDESPAWN_SKILL("petdespawn skill"),
     AI_TRACK_DESPAWN("AI track could not find the entity"),
-    ENTITY_EXPECTED_NOT_FOUND("an entity was expected but not found"),
+    ENTITY_EXPECTED_NOT_FOUND("expected entity was not found"),
+    MAX_LIMIT_REACHED("max active pets limit reached"),
     UNKNOWN("unknown");
 
 

@@ -4,20 +4,21 @@ import com.tcoded.folialib.wrapper.task.WrappedTask;
 import fr.nocsy.mcpets.MCPets;
 import lombok.Getter;
 
-import java.util.HashMap;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class PetTimer {
 
     @Getter
-    private static HashMap<PetTimer, WrappedTask> runningTimers = new HashMap<>();
+    private static final Map<PetTimer, WrappedTask> runningTimers = new ConcurrentHashMap<>();
 
     @Getter
-    private int cooldown;
+    private final int cooldown;
     @Getter
-    private int remainingTime;
-    private long frequency;
+    private volatile int remainingTime;
+    private final long frequency;
 
-    private WrappedTask task;
+    private volatile WrappedTask task;
 
     private final Runnable endingRunnable;
 
@@ -32,7 +33,7 @@ public class PetTimer {
         this.endingRunnable = endingRunnable;
     }
 
-    public void launch(Runnable runnable) {
+    public synchronized void launch(Runnable runnable) {
         // If it's running then cancel the current scheduler
         if (isRunning())
             stop(null);
@@ -49,8 +50,8 @@ public class PetTimer {
         runningTimers.put(this, task);
     }
 
-    public void stop(Runnable runnable) {
-        task.cancel();
+    public synchronized void stop(Runnable runnable) {
+        if (task != null) task.cancel();
         runningTimers.remove(this);
         remainingTime = 0;
         if (runnable != null)

@@ -1,9 +1,9 @@
 package fr.nocsy.mcpets.data.flags;
 
-import com.tcoded.folialib.wrapper.task.WrappedTask;
 import fr.nocsy.mcpets.MCPets;
 import fr.nocsy.mcpets.data.Pet;
 import fr.nocsy.mcpets.data.config.Language;
+import com.tcoded.folialib.wrapper.task.WrappedTask;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
@@ -15,7 +15,7 @@ public class DismountPetFlag extends AbstractFlag implements StoppableFlag {
 
     public static String NAME = "mcpets-dismount";
 
-    public DismountPetFlag(MCPets instance) {
+    public DismountPetFlag(final MCPets instance) {
         super(NAME, false, instance);
     }
 
@@ -27,31 +27,28 @@ public class DismountPetFlag extends AbstractFlag implements StoppableFlag {
     @Override
     public void launch() {
         if (getFlag() == null) {
-            MCPets.getLog().warning(MCPets.getLogName() + "Flag " + getFlagName() + " couldn't not be launched as it's null. Please contact Nocsy.");
+            MCPets.getLog().warning("Flag " + getFlagName() + " couldn't not be launched as it's null. Please contact Nocsy.");
             return;
         }
         else {
-            MCPets.getLog().info(MCPets.getLogName() + "Starting flag " + getFlagName() + ".");
+            MCPets.getLog().info("Starting flag " + getFlagName() + ".");
         }
 
         task = MCPets.getScheduler().runTimer(() -> {
             if (MCPets.getMythicMobs() == null)
                 return;
 
-            for (UUID owner : Pet.getActivePets().keySet()) {
-                Pet pet = Pet.getActivePets().get(owner);
+            for (final UUID owner : Pet.getActivePets().keySet()) {
+                for (final Pet pet : Pet.getActivePetsForOwner(owner)) {
 
-                if (!pet.isMountable())
-                    continue;
+                    final Player p = Bukkit.getPlayer(owner);
 
-                Player p = Bukkit.getPlayer(owner);
-
-                if (p != null) {
-                    MCPets.getScheduler().runAtEntity(p, (t) -> {
+                    if (p != null) MCPets.getScheduler().runAtEntity(p, currentTask -> {
+                        if (!pet.isMountable()) return;
                         if (!pet.hasMount(p))
                             return;
 
-                        boolean hasToBeEjected = testState(p.getLocation());
+                        final boolean hasToBeEjected = testState(p.getLocation());
 
                         if (hasToBeEjected) {
                             pet.dismount(p);
@@ -65,6 +62,6 @@ public class DismountPetFlag extends AbstractFlag implements StoppableFlag {
 
     @Override
     public void stop() {
-        task.cancel();
+        if (task != null) task.cancel();
     }
 }

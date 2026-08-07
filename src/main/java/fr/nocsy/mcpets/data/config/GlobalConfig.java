@@ -1,115 +1,129 @@
 package fr.nocsy.mcpets.data.config;
 
-import fr.nocsy.mcpets.utils.PetAnnouncement;
+import java.util.List;
+import java.util.ArrayList;
+
 import lombok.Getter;
 import lombok.Setter;
 
-import java.util.ArrayList;
-import java.util.List;
+import fr.nocsy.mcpets.MCPets;
+import fr.nocsy.mcpets.utils.PetAnnouncement;
 
 public class GlobalConfig extends AbstractConfig {
 
-    public static GlobalConfig instance;
+    public static volatile GlobalConfig instance;
 
     @Getter
     @Setter
-    private boolean worldguardsupport = true;
+    private volatile boolean worldGuardSupport = true;
 
     @Getter
-    private String prefix;
+    private volatile String prefix;
     @Getter
-    private String defaultName;
+    private volatile String defaultName;
     @Getter
-    private boolean overrideDefaultName;
+    private volatile boolean overrideDefaultName;
     @Getter
-    private int adaptiveInventory;
+    private volatile int adaptiveInventory;
     @Getter
-    private boolean useDefaultMythicMobNames;
+    private volatile boolean useDefaultMythicMobNames;
     @Getter
-    private boolean nameable;
+    private volatile boolean nameable;
     @Getter
-    private boolean mountable;
+    private volatile boolean mountable;
     @Getter
-    private boolean rightClickToOpen;
+    private volatile boolean rightClickToOpen;
     @Getter
-    private boolean leftClickToOpen;
+    private volatile boolean leftClickToOpen;
     @Getter
-    private boolean disableInventoryWhileHoldingSignalStick;
+    private volatile boolean disableInventoryWhileHoldingSignalStick;
     @Getter
-    private boolean sneakMode;
+    private volatile boolean sneakMode;
     @Getter
-    private boolean dismountOnDamaged;    
+    private volatile boolean dismountOnDamaged;
     @Getter
-    private boolean dismountOnDamagedExcludePlayers;
+    private volatile boolean dismountOnDamagedExcludePlayers;
     @Getter
-    private boolean spawnPetOnReconnect;
+    private volatile boolean spawnPetOnReconnect;
     @Getter
-    private boolean enableClickBackToMenu;
+    private volatile boolean enableClickBackToMenu;
     @Getter
-    private int distanceTeleport;
+    private volatile int distanceTeleport;
     @Getter
-    private int maxNameLength;
+    private volatile int maxNameLength;
     @Getter
-    private boolean activateBackMenuIcon;
+    private volatile int maxActivePets;
+    @Getter
+    private volatile int maxActiveMounts;
+    @Getter
+    private volatile boolean activateBackMenuIcon;
 
     @Getter
-    private double percentHealthOnRespawn;
+    private volatile double percentHealthOnRespawn;
     @Getter
-    private boolean autoRespawn;
+    private volatile boolean autoRespawn;
 
     @Getter
-    private int autoSave;
+    private volatile int autoSave;
 
     @Getter
-    private int experienceBarSize;
+    private volatile int experienceBarSize;
     @Getter
-    private String experienceSymbol;
+    private volatile String experienceSymbol;
     @Getter
-    private String experienceColorDone;
+    private volatile String experienceColorDone;
     @Getter
-    private String experienceColorLeft;
+    private volatile String experienceColorLeft;
 
 
     @Getter
-    private boolean globalRespawnCooldown;
+    private volatile boolean globalRespawnCooldown;
     @Getter
-    private int defaultRespawnCooldown;
+    private volatile int defaultRespawnCooldown;
 
     @Getter
-    private PetAnnouncement tamingAnnouncementType = PetAnnouncement.CHAT;
+    private volatile PetAnnouncement tamingAnnouncementType = PetAnnouncement.CHAT;
     @Getter
-    private int tamingBarSize;
+    private volatile int tamingBarSize;
     @Getter
-    private String tamingSymbol;
+    private volatile String tamingSymbol;
     @Getter
-    private String tamingColorDone;
+    private volatile String tamingColorDone;
     @Getter
-    private String tamingColorLeft;
+    private volatile String tamingColorLeft;
 
     @Getter
-    private boolean disableMySQL;
+    private volatile boolean disableMySQL;
     @Getter
-    private String MySQL_Prefix;
+    private volatile String MySQL_Prefix;
     @Getter
-    private String MySQL_USER;
+    private volatile String MySQL_USER;
     @Getter
-    private String MySQL_PASSWORD;
+    private volatile String MySQL_PASSWORD;
     @Getter
-    private String MySQL_HOST;
+    private volatile String MySQL_HOST;
     @Getter
-    private String MySQL_PORT;
+    private volatile String MySQL_PORT;
     @Getter
-    private String MySQL_DB;
+    private volatile String MySQL_DB;
     @Getter
-    private List<String> blackListedWorlds;
+    private volatile List<String> blackListedWorlds = List.of();
     @Getter
-    private boolean fastMount;
+    private volatile boolean fastMount;
     @Getter
-    private boolean disableFastMountWhileHoldingSignalStick;
+    private volatile boolean disableFastMountWhileHoldingSignalStick;
+    @Getter
+    private volatile boolean spawnPetAfterServerRestart;
 
     @Getter
     @Setter
-    private boolean databaseSupport = false;
+    private volatile boolean databaseSupport = false;
+
+    @Getter
+    private volatile boolean velocityEnabled;
+    /** Seconds after quit within which a DB active-pet record is treated as a cross-server switch. */
+    @Getter
+    private volatile int velocitySwitchWindow;
 
     public static GlobalConfig getInstance() {
         if (instance == null)
@@ -151,8 +165,8 @@ public class GlobalConfig extends AbstractConfig {
             getConfig().set("Mountable", true);
         if (getConfig().get("DistanceTeleport") == null)
             getConfig().set("DistanceTeleport", 30);
-        if (getConfig().get("MaxNameLenght") == null)
-            getConfig().set("MaxNameLenght", 16);
+        if (getConfig().get("MaxNameLength") == null)
+            getConfig().set("MaxNameLength", 16);
         if (getConfig().get("InventorySize") == null)
             getConfig().set("InventorySize", -1);
         if (getConfig().get("PercentHealthOnRespawn") == null)
@@ -208,6 +222,17 @@ public class GlobalConfig extends AbstractConfig {
             getConfig().set("FastMount", false);
         if  (getConfig().get("DisableFastMountWhileHoldingSignalStick") == null)
             getConfig().set("DisableFastMountWhileHoldingSignalStick", false);
+        if (getConfig().get("SpawnPetAfterServerRestart") == null)
+            getConfig().set("SpawnPetAfterServerRestart", true);
+        if (getConfig().get("MaxActivePets") == null)
+            getConfig().set("MaxActivePets", 1);
+        if (getConfig().get("MaxActiveMounts") == null)
+            getConfig().set("MaxActiveMounts", 1);
+
+        if (getConfig().get("Velocity.Enabled") == null)
+            getConfig().set("Velocity.Enabled", false);
+        if (getConfig().get("Velocity.SwitchWindow") == null)
+            getConfig().set("Velocity.SwitchWindow", 60);
 
         save();
         reload();
@@ -233,9 +258,10 @@ public class GlobalConfig extends AbstractConfig {
         nameable = getConfig().getBoolean("Nameable");
         mountable = getConfig().getBoolean("Mountable");
         dismountOnDamaged = getConfig().getBoolean("DismountOnDamaged");
+        dismountOnDamagedExcludePlayers = getConfig().getBoolean("DismountOnDamagedExcludePlayers");
         spawnPetOnReconnect = getConfig().getBoolean("SpawnPetOnReconnect");
         distanceTeleport = getConfig().getInt("DistanceTeleport");
-        maxNameLength = getConfig().getInt("MaxNameLenght");
+        maxNameLength = getConfig().getInt("MaxNameLength");
         enableClickBackToMenu = getConfig().getBoolean("EnableClickBackToMenu");
         activateBackMenuIcon = getConfig().getBoolean("ActivateBackMenuIcon");
         adaptiveInventory = getConfig().getInt("InventorySize");
@@ -273,10 +299,17 @@ public class GlobalConfig extends AbstractConfig {
         MySQL_HOST = getConfig().getString("MySQL.Host");
         MySQL_PORT = getConfig().getString("MySQL.Port");
         MySQL_DB = getConfig().getString("MySQL.Database");
-        blackListedWorlds = getConfig().getStringList("BlackListedWorlds");
+        blackListedWorlds = List.copyOf(getConfig().getStringList("BlackListedWorlds"));
 
         fastMount = getConfig().getBoolean("FastMount");
         disableFastMountWhileHoldingSignalStick = getConfig().getBoolean("DisableFastMountWhileHoldingSignalStick");
+
+        velocityEnabled = getConfig().getBoolean("Velocity.Enabled");
+        velocitySwitchWindow = Math.max(5, Math.min(300, getConfig().getInt("Velocity.SwitchWindow")));
+
+        spawnPetAfterServerRestart = getConfig().getBoolean("SpawnPetAfterServerRestart");
+        maxActivePets = getConfig().getInt("MaxActivePets");
+        maxActiveMounts = getConfig().getInt("MaxActiveMounts");
     }
 
     public boolean hasBlackListedWorld(String worldName) {

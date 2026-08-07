@@ -2,21 +2,19 @@ package fr.nocsy.mcpets.data.editor;
 
 import org.bukkit.entity.Player;
 
-import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class EditorPageSelection {
 
-    private static HashMap<UUID, Integer> pageview = new HashMap<>();
+    private static final Map<UUID, Integer> pageview = new ConcurrentHashMap<>();
 
     public static void set(Player p, int page) {
         pageview.put(p.getUniqueId(), page);
     }
 
     public static int get(Player p) {
-        if (pageview.containsKey(p.getUniqueId()))
-            return pageview.get(p.getUniqueId());
-        set(p, 0);
-        return pageview.get(p.getUniqueId());
+        return pageview.computeIfAbsent(p.getUniqueId(), ignored -> 0);
     }
 }

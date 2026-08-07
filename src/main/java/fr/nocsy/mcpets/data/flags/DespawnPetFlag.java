@@ -1,23 +1,25 @@
 package fr.nocsy.mcpets.data.flags;
 
+import java.util.UUID;
+import java.util.ArrayList;
+
 import com.tcoded.folialib.wrapper.task.WrappedTask;
-import fr.nocsy.mcpets.MCPets;
-import fr.nocsy.mcpets.data.Pet;
-import fr.nocsy.mcpets.data.PetDespawnReason;
-import fr.nocsy.mcpets.data.config.Language;
+
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
-import java.util.ConcurrentModificationException;
-import java.util.UUID;
+import fr.nocsy.mcpets.MCPets;
+import fr.nocsy.mcpets.data.Pet;
+import fr.nocsy.mcpets.data.config.Language;
+import fr.nocsy.mcpets.data.PetDespawnReason;
 
 public class DespawnPetFlag extends AbstractFlag implements StoppableFlag {
 
-    WrappedTask task;
+    private WrappedTask task;
 
     public static String NAME = "mcpets-despawn";
 
-    public DespawnPetFlag(MCPets instance) {
+    public DespawnPetFlag(final MCPets instance) {
         super(NAME, false, instance);
     }
 
@@ -29,40 +31,35 @@ public class DespawnPetFlag extends AbstractFlag implements StoppableFlag {
     @Override
     public void launch() {
         if (getFlag() == null) {
-            MCPets.getLog().warning(MCPets.getLogName() + "Flag " + getFlagName() + " couldn't not be launched as it's null. Please contact Nocsy.");
+            MCPets.getLog().warning("Flag " + getFlagName() + " couldn't not be launched as it's null. Please contact Nocsy.");
             return;
         }
-        else {
-            MCPets.getLog().info(MCPets.getLogName() + "Starting flag " + getFlagName() + ".");
-        }
+
+        MCPets.getLog().info("Starting flag " + getFlagName() + ".");
 
         task = MCPets.getScheduler().runTimer(() -> {
-            if (MCPets.getMythicMobs() == null)
-                return;
+            if (MCPets.getMythicMobs() == null) return;
 
-            try {
-                for (UUID owner : Pet.getActivePets().keySet()) {
-                    Pet pet = Pet.getActivePets().get(owner);
-                    Player p = Bukkit.getPlayer(owner);
+            for (final UUID owner : new ArrayList<>(Pet.getActivePets().keySet())) {
+                final Player pl = Bukkit.getPlayer(owner);
+                if (pl == null) continue;
 
-                    if (p != null) {
-                        MCPets.getScheduler().runAtEntity(p, (t) -> {
-                            boolean hasToBeRemoved = testState(p.getLocation());
+                MCPets.getScheduler().runAtEntity(pl, task -> {
+                    if (!testState(pl.getLocation())) return;
 
-                            if (hasToBeRemoved) {
-                                pet.despawn(PetDespawnReason.FLAG);
-                                Language.CANT_FOLLOW_HERE.sendMessage(p);
-                            }
-                        });
+                    for (final Pet pet : Pet.getActivePetsForOwner(owner)) {
+                        pet.despawn(PetDespawnReason.FLAG);
                     }
-                }
+
+                    Language.CANT_FOLLOW_HERE.sendMessage(pl);
+                });
             }
-            catch (ConcurrentModificationException ignored) {}
         }, 0L, 20L);
     }
 
     @Override
     public void stop() {
-        task.cancel();
+        if (task != null) task.cancel();
     }
+
 }

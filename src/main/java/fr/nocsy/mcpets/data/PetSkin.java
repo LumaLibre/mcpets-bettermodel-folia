@@ -1,8 +1,10 @@
 package fr.nocsy.mcpets.data;
 
 import fr.nocsy.mcpets.MCPets;
+import fr.nocsy.mcpets.utils.PDCTag;
 import fr.nocsy.mcpets.data.config.FormatArg;
 import fr.nocsy.mcpets.data.config.Language;
+import fr.nocsy.mcpets.data.inventories.PetInventoryHolder;
 import lombok.Getter;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -12,13 +14,17 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.metadata.FixedMetadataValue;
 
-import java.util.*;
-import java.util.concurrent.CompletableFuture;
-import java.util.stream.Collectors;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 public class PetSkin {
 
-    private static HashMap<String, ArrayList<PetSkin>> petSkins = new HashMap<>();
+    private static final Map<String, List<PetSkin>> petSkins = new ConcurrentHashMap<>();
 
     @Getter
     private String uuid;
@@ -51,25 +57,22 @@ public class PetSkin {
         PetSkin petSkin = new PetSkin(pathId, objectPet, modelSkinId, permission);
         petSkin.setIcon(icon);
 
-        ArrayList<PetSkin> listSkins = petSkins.get(objectPet.getId());
-        if(listSkins == null)
-            listSkins = new ArrayList<>();
-
-        listSkins.add(petSkin);
-        petSkins.put(objectPet.getId(), listSkins);
+        petSkins.computeIfAbsent(objectPet.getId(), ignored -> new CopyOnWriteArrayList<>())
+                .add(petSkin);
     }
 
     /**
      * Fetch the PetSkin from the icon
      */
     public static PetSkin fromIcon(ItemStack it) {
-        if (it.hasItemMeta() &&
-            it.getItemMeta().hasItemName()) {
-            String[] code = it.getItemMeta().getItemName().split(";");
+        if (it.hasItemMeta()) {
+            String tagVal = PDCTag.get(it.getItemMeta());
+            if (tagVal == null) return null;
+            String[] code = tagVal.split(";");
             if (code.length > 0 && code[0].equals("MCPetsSkins")) {
                 String petId = code[1];
                 String skinUuid = code[2];
-                ArrayList<PetSkin> skins = petSkins.get(petId);
+                List<PetSkin> skins = petSkins.get(petId);
                 if (skins != null) {
                     Optional<PetSkin> opt = skins.stream().filter(petSkin -> petSkin.getUuid().equals(skinUuid)).findFirst();
                     return opt.orElse(null);
@@ -85,43 +88,38 @@ public class PetSkin {
     public static ArrayList<PetSkin> getSkins(Pet pet) {
         if (!petSkins.containsKey(pet.getId()))
             return new ArrayList<>();
-        return petSkins.get(pet.getId());
+        return new ArrayList<>(petSkins.get(pet.getId()));
     }
 
     /**
      * Open the pet skins to the player
      */
-    public static CompletableFuture<Boolean> openInventory(Player p, Pet pet) {
-        CompletableFuture<Boolean> future = new CompletableFuture<>();
-        MCPets.getScheduler().runAtEntity(p, (task) -> {
-            if (pet == null){
-                future.complete(false);
-                return;
-            }
+    public static boolean openInventory(Player p, Pet pet) {
+        if (pet == null)
+            return false;
 
-            List<PetSkin> skins = petSkins.get(pet.getId());
-            if (skins == null || skins.isEmpty()){
-                future.complete(false);
-                return;
-            }
+        List<PetSkin> skins = petSkins.get(pet.getId());
+        if (skins == null || skins.isEmpty())
+            return false;
 
-            skins = skins.stream().filter(petSkin -> p.hasPermission(petSkin.getPermission())).collect(Collectors.toList());
+        skins = skins.stream().filter(petSkin -> p.hasPermission(petSkin.getPermission())).toList();
 
-            int invSize = Math.min(skins.size(), 54);
-            while (invSize <= 0 || invSize%9 != 0)
-                invSize++;
+        int invSize = Math.min(skins.size(), 54);
+        while (invSize <= 0 || invSize % 9 != 0)
+            invSize++;
 
-            Inventory inventory = Bukkit.createInventory(null, invSize, Language.PET_SKINS_TITLE.getMessageFormatted(new FormatArg("%pet%", pet.getIcon().getItemMeta().getDisplayName())));
+        Inventory inventory = new PetInventoryHolder(invSize,
+                Language.PET_SKINS_TITLE.getMessageFormatted(
+                        new FormatArg("%pet%", pet.getIcon().getItemMeta().getDisplayName())),
+                PetInventoryHolder.Type.PET_SKINS_MENU).getInventory();
 
-            for (PetSkin petSkin : skins) {
-                inventory.addItem(petSkin.getIcon());
-            }
+        for (PetSkin petSkin : skins) {
+            inventory.addItem(petSkin.getIcon());
+        }
 
-            p.openInventory(inventory);
-            addMetada(p);
-            future.complete(true);
-        });
-        return future;
+        p.openInventory(inventory);
+        addMetada(p);
+        return true;
     }
 
     /**
@@ -143,7 +141,7 @@ public class PetSkin {
      */
     public static void clearList(Pet pet) {
         if (pet.hasSkins()) {
-            petSkins.put(pet.getId(), new ArrayList<>());
+            petSkins.put(pet.getId(), new CopyOnWriteArrayList<>());
         }
     }
 
@@ -152,8 +150,8 @@ public class PetSkin {
      */
     public static boolean hasMetadata(Player p) {
         return !p.getMetadata("MCPetsSkins").isEmpty() &&
-                p.getMetadata("MCPetsSkins").get(0) != null &&
-                p.getMetadata("MCPetsSkins").get(0).value() != null;
+                p.getMetadata("MCPetsSkins").getFirst() != null &&
+                p.getMetadata("MCPetsSkins").getFirst().value() != null;
     }
 
     /**
@@ -165,6 +163,7 @@ public class PetSkin {
             prepareIcon();
         }
     }
+
     /**
      * Initialize the icon
      */
@@ -184,7 +183,7 @@ public class PetSkin {
      */
     private void prepareIcon() {
         ItemMeta meta = icon.getItemMeta();
-        meta.setItemName("MCPetsSkins;" + objectPet.getId() + ";" + uuid);
+        PDCTag.set(meta, "MCPetsSkins;" + objectPet.getId() + ";" + uuid);
         icon.setItemMeta(meta);
     }
 
@@ -192,27 +191,27 @@ public class PetSkin {
      * Apply the skin to the pet
      */
     public boolean apply(Pet instancePet) {
-        if (!instancePet.isStillHere())
-            return false;
+        if (!instancePet.getId().equals(objectPet.getId())) return false;
 
-        if (!instancePet.getId().equals(objectPet.getId()))
-            return false;
+        final var mob = instancePet.getActiveMob();
+        if (mob == null || mob.getEntity() == null) return false;
+        final org.bukkit.entity.Entity entity = mob.getEntity().getBukkitEntity();
+        if (entity == null) return false;
+        MCPets.getScheduler().runAtEntity(entity, task -> {
+            if (!instancePet.isStillHere() || instancePet.getActiveMob() != mob) return;
+            final Location loc = entity.getLocation();
+            final Player owner = Bukkit.getPlayer(instancePet.getOwner());
+            final boolean hasRider = owner != null && instancePet.hasMount(owner);
+            instancePet.setActiveSkin(this);
 
-        Location loc = instancePet.getActiveMob().getEntity().getBukkitEntity().getLocation();
-
-        boolean hasRider = instancePet.hasMount(Bukkit.getPlayer(instancePet.getOwner()));
-        instancePet.setActiveSkin(this);
-
-        instancePet.despawn(PetDespawnReason.SKIN);
-
-        MCPets.getScheduler().runAtLocationLater(loc, () -> {
-            instancePet.spawn(loc, false);
-            if (hasRider) {
-                MCPets.getScheduler().runAtLocationLater(loc, () -> {
-                    instancePet.setMount(Bukkit.getPlayer(instancePet.getOwner()));
-                }, 2L);
-            }
-        }, 2L);
+            instancePet.despawn(PetDespawnReason.SKIN).thenRun(() ->
+                    MCPets.getScheduler().runAtLocationLater(loc, () ->
+                            instancePet.spawn(loc, false).thenRun(() -> {
+                                if (!hasRider || owner == null) return;
+                                MCPets.getScheduler().runAtEntityLater(owner,
+                                        () -> instancePet.setMount(owner), 2L);
+                            }), 2L));
+        });
         return true;
     }
 }

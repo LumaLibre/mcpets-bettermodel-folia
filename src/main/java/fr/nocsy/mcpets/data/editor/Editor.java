@@ -4,13 +4,14 @@ import lombok.Getter;
 import lombok.Setter;
 import org.bukkit.entity.Player;
 
-import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class Editor {
 
     @Getter
-    private static HashMap<UUID, Editor> editors = new HashMap<>();
+    private static final Map<UUID, Editor> editors = new ConcurrentHashMap<>();
 
     @Getter
     private Player player;
@@ -22,14 +23,10 @@ public class Editor {
     private Editor(Player p) {
         this.player = p;
         this.state = EditorState.GLOBAL_EDITOR;
-
-        editors.put(p.getUniqueId(), this);
     }
 
     public static Editor getEditor(Player p) {
-        if (editors.containsKey(p.getUniqueId()))
-            return editors.get(p.getUniqueId());
-        return new Editor(p);
+        return editors.computeIfAbsent(p.getUniqueId(), ignored -> new Editor(p));
     }
 
     public static void refreshEditor(Player p) {

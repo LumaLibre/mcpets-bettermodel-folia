@@ -3,14 +3,15 @@ package fr.nocsy.mcpets.data.config;
 import fr.nocsy.mcpets.MCPets;
 import lombok.Getter;
 
-import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 public class BlacklistConfig extends AbstractConfig {
 
-    public static BlacklistConfig instance;
+    public static volatile BlacklistConfig instance;
 
     @Getter
-    private final ArrayList<String> blackListedWords = new ArrayList<>();
+    private final List<String> blackListedWords = new CopyOnWriteArrayList<>();
 
     public static BlacklistConfig getInstance() {
         if (instance == null)
@@ -37,6 +38,6 @@ public class BlacklistConfig extends AbstractConfig {
         blackListedWords.clear();
         blackListedWords.addAll(getConfig().getStringList("Blacklist"));
 
-        MCPets.getLog().info(MCPets.getLogName() + "Blacklist file reloaded.");
+        MCPets.getLog().info("Blacklist file reloaded.");
     }
 }

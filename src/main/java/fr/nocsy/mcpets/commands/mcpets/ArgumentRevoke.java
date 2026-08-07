@@ -1,6 +1,7 @@
 package fr.nocsy.mcpets.commands.mcpets;
 
 import fr.nocsy.mcpets.PPermission;
+import fr.nocsy.mcpets.MCPets;
 import fr.nocsy.mcpets.commands.AArgument;
 import fr.nocsy.mcpets.data.Pet;
 import fr.nocsy.mcpets.data.config.FormatArg;
@@ -34,16 +35,14 @@ public class ArgumentRevoke extends AArgument {
             String playerName = args[1];
             Player p = Bukkit.getPlayer(playerName);
             if (p == null) {
-                Language.PLAYER_NOT_CONNECTED.sendMessageFormated(sender, new FormatArg("%player%", playerName));
+                Language.PLAYER_NOT_CONNECTED.sendMessageFormatted(sender, new FormatArg("%player%", playerName));
                 return;
             }
 
-            Pet pet = Pet.fromOwner(p.getUniqueId());
-            if (pet == null) {
-                return;
-            }
-
-            PetInteractionMenuListener.revoke(p, pet);
+            MCPets.getScheduler().runAtEntity(p, task -> {
+                Pet pet = Pet.fromOwner(p.getUniqueId());
+                if (pet != null) PetInteractionMenuListener.revoke(p, pet);
+            });
         }
     }
 

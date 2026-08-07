@@ -4,12 +4,13 @@ import lombok.Getter;
 import lombok.Setter;
 import org.jetbrains.annotations.NotNull;
 
-import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class PlayerSignal {
 
-    private static final HashMap<UUID, SignalWrapper> orderMap = new HashMap<>();
+    private static final Map<UUID, SignalWrapper> orderMap = new ConcurrentHashMap<>();
 
     /**
      * Set the active signal for the player
@@ -48,7 +49,7 @@ public class PlayerSignal {
     public static boolean isCompatible(UUID owner, String signal) {
         Pet pet = Pet.fromOwner(owner);
 
-        if (!pet.isStillHere())
+        if (pet == null || !pet.isStillHere())
             return false;
 
         return pet.getSignals().contains(signal);
@@ -77,7 +78,7 @@ public class PlayerSignal {
         if (pet.getSignals().isEmpty())
             return;
 
-        String signal = pet.getSignals().get(0);
+        String signal = pet.getSignals().getFirst();
         setSignal(owner, signal);
     }
 

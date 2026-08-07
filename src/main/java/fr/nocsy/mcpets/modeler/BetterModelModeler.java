@@ -1,100 +1,196 @@
 package fr.nocsy.mcpets.modeler;
 
 import fr.nocsy.mcpets.data.Pet;
-import fr.nocsy.mcpets.data.config.Language;
 import fr.nocsy.mcpets.modeler.bone.AbstractNameTag;
 import fr.nocsy.mcpets.modeler.bone.BetterModelNameTag;
 import fr.nocsy.mcpets.modeler.listeners.BetterModelListeners;
-import io.lumine.mythic.core.mobs.ActiveMob;
+import fr.nocsy.mcpets.utils.debug.Debugger;
 import kr.toxicity.model.api.BetterModel;
+import kr.toxicity.model.api.bone.RenderedBone;
+import kr.toxicity.model.api.bukkit.platform.BukkitEntity;
+import kr.toxicity.model.api.mount.MountControllers;
+import kr.toxicity.model.api.nms.HitBox;
+import kr.toxicity.model.api.tracker.EntityTracker;
 import kr.toxicity.model.api.tracker.EntityTrackerRegistry;
 import org.bukkit.Bukkit;
-import org.bukkit.Location;
 import org.bukkit.entity.Entity;
-import org.bukkit.entity.Player;
-import org.jetbrains.annotations.Nullable;
+import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.UUID;
-import java.util.function.Predicate;
 
-public class BetterModelModeler extends AbstractModeler {
+public class BetterModelModeler implements AbstractModeler {
 
-    public BetterModelModeler() {
-        super(new BetterModelListeners());
-    }
+    private BetterModelListeners listeners;
 
-    @Override
-    public void removeModeledEntity(UUID uuid) {
-        BetterModel.registry(uuid).ifPresent(it -> it.despawn());
-    }
-
-
-    @Override
-    public void dismountAll(UUID uuid) {
-        BetterModel.registry(uuid).ifPresent(it -> {
-            it.mountedHitBox().values().forEach(hitBox -> hitBox.dismountAll());
-        });
-    }
-
-    @Override
-    public void dismount(UUID uuid, Entity dismounter) {
-        BetterModel.registry(uuid).ifPresent(it -> {
-            EntityTrackerRegistry.MountedHitBox box = it.mountedHitBox().get(dismounter.getUniqueId());
-            if (box != null) {
-                box.dismount();
+    /**
+     * Finds the first mountable HitBox from the registry's trackers.
+     */
+    private HitBox findMountableHitBox(EntityTrackerRegistry registry) {
+        for (EntityTracker tracker : registry.trackers()) {
+            for (RenderedBone bone : tracker.bones()) {
+                HitBox hb = bone.getHitBox();
+                if (hb != null && hb.mountController().canMount()) {
+                    return hb;
+                }
             }
-        });
-    }
-
-    @Override // TODO
-    public boolean addPassenger(ActiveMob activeMob, Entity mounter, String mountType) {
-        activeMob.getEntity().addPassenger(io.lumine.mythic.bukkit.BukkitAdapter.adapt(mounter));
-        return true;
-    }
-
-    @Override // TODO
-    public boolean supportsMount(String mountType) {
-        return true;
+        }
+        return null;
     }
 
     @Override
-    public boolean isPassenger(UUID uuid, Entity entity) {
-        return BetterModel.registry(uuid)
-                .map(registry -> registry.mountedHitBox().containsKey(entity.getUniqueId()))
-                .orElse(false);
-    }
+    public boolean mountDriver(UUID petUUID, Entity rider, String mountType) {
+        EntityTrackerRegistry registry = BetterModel.registryOrNull(petUUID);
 
-    @Override
-    public @Nullable AbstractNameTag getNameTag(UUID uuid) {
-        return BetterModel.registry(uuid)
-                .map(registry -> registry.tracker("model"))
-                .map(tracker -> tracker.bone("name"))
-                .filter(bone -> bone.getNametag() != null)
-                .map(bone -> new BetterModelNameTag(bone.getNametag()))
-                .orElse(null);
-    }
+        if (rider.getVehicle() != null)
+            rider.getVehicle().eject();
 
-    @Override
-    public void dismountFlying(Pet pet, UUID owner, Predicate<Location> predicate) {
-        String petMountType = pet.getMountType();
-        if (petMountType == null || !petMountType.toUpperCase().contains("FLY")) {
-            return;
+        if (registry != null) {
+            HitBox hitBox = findMountableHitBox(registry);
+            if (hitBox != null) {
+                // Configure the mount controller based on mount type
+                MountControllers base = resolveMountController(mountType);
+                hitBox.mountController(base.modifier()
+                        .canBeDamagedByRider(false)
+                        .build());
+                hitBox.mount(new BukkitEntity(rider));
+                Debugger.send("§a[BetterModel] Mounted " + rider.getName()
+                        + " on pet " + petUUID + " via HitBox (controller: " + base.name() + ")");
+                return true;
+            }
         }
 
-        BetterModel.registry(pet.getActiveMob().getUniqueId()).ifPresent(registry -> {
-            if (registry.mountedHitBox().isEmpty()) {
+        // Fallback to vanilla passengers if no HitBox is available
+        Entity petEntity = Bukkit.getEntity(petUUID);
+        if (petEntity == null)
+            return false;
+        petEntity.addPassenger(rider);
+        Debugger.send("§e[BetterModel] Mounted " + rider.getName()
+                + " on pet " + petUUID + " via vanilla fallback (no HitBox found)");
+        return true;
+    }
+
+    @Override
+    public boolean hasMount(UUID petUUID, Entity rider) {
+        EntityTrackerRegistry registry = BetterModel.registryOrNull(petUUID);
+        if (registry != null) {
+            return registry.mountedHitBox().containsKey(rider.getUniqueId());
+        }
+        // Fallback to vanilla check
+        Entity petEntity = Bukkit.getEntity(petUUID);
+        if (petEntity == null)
+            return false;
+        return petEntity.getPassengers().contains(rider);
+    }
+
+    @Override
+    public void dismountRider(UUID petUUID, Entity rider) {
+        EntityTrackerRegistry registry = BetterModel.registryOrNull(petUUID);
+        if (registry != null) {
+            EntityTrackerRegistry.MountedHitBox mounted = registry.mountedHitBox().get(rider.getUniqueId());
+            if (mounted != null) {
+                mounted.dismount();
+                Debugger.send("§a[BetterModel] Dismounted " + rider.getName()
+                        + " from pet " + petUUID + " via HitBox");
                 return;
             }
+        }
+        // Fallback to vanilla
+        Entity petEntity = Bukkit.getEntity(petUUID);
+        if (petEntity == null)
+            return;
+        petEntity.removePassenger(rider);
+    }
 
-            Player p = Bukkit.getPlayer(owner);
-            if (p == null || !pet.hasMount(p)) {
-                return;
+    @Override
+    public void dismountAll(UUID petUUID) {
+        EntityTrackerRegistry registry = BetterModel.registryOrNull(petUUID);
+        if (registry != null && registry.hasPassenger()) {
+            for (EntityTrackerRegistry.MountedHitBox mounted : registry.mountedHitBox().values()) {
+                mounted.dismountAll();
             }
+            Debugger.send("§a[BetterModel] Dismounted all riders from pet " + petUUID);
+            return;
+        }
+        // Fallback to vanilla
+        Entity petEntity = Bukkit.getEntity(petUUID);
+        if (petEntity == null)
+            return;
+        petEntity.eject();
+    }
 
-            if (predicate.test(p.getLocation())) {
-                pet.dismount(p);
-                Language.NOT_MOUNTABLE_HERE.sendMessage(p);
+    @Override
+    public void removeModel(UUID petUUID) {
+        EntityTrackerRegistry registry = BetterModel.registryOrNull(petUUID);
+        if (registry == null)
+            return;
+        registry.close();
+        Debugger.send("§a[BetterModel] Removed model for pet " + petUUID);
+    }
+
+    @Override
+    public AbstractNameTag getNameTag(UUID petUUID) {
+        EntityTrackerRegistry registry = BetterModel.registryOrNull(petUUID);
+        if (registry == null)
+            return null;
+
+        for (EntityTracker tracker : registry.trackers()) {
+            RenderedBone bone = tracker.bone("name");
+            if (bone != null && bone.getNametag() != null) {
+                return new BetterModelNameTag(bone.getNametag());
             }
-        });
+        }
+        Debugger.send("§e[BetterModel] No nametag bone found for pet " + petUUID);
+        return null;
+    }
+
+    @Override
+    public boolean supportsMount(String mountType) {
+        return mountType != null && !mountType.isEmpty();
+    }
+
+    @Override
+    public void handleVanillaDismount(UUID petUUID, Entity rider) {
+        // Intentionally empty: BetterModel's DismountModelEvent handles despawnOnDismount
+        // via BetterModelListeners.onDismount(). Adding logic here would cause double triggers.
+    }
+
+    @Override
+    public boolean isFlyingMount(Pet pet, UUID owner) {
+        if (pet.getActiveMob() == null)
+            return false;
+
+        UUID uuid = pet.getActiveMob().getUniqueId();
+        EntityTrackerRegistry registry = BetterModel.registryOrNull(uuid);
+        if (registry == null || !registry.hasPassenger())
+            return false;
+
+        String mountType = pet.getMountType();
+        return mountType != null && mountType.toUpperCase().contains("FLY");
+    }
+
+    @Override
+    public void registerListeners(JavaPlugin plugin) {
+        listeners = new BetterModelListeners();
+        listeners.register();
+    }
+
+    @Override
+    public void unregisterListeners() {
+        if (listeners != null) {
+            listeners.unregister();
+            listeners = null;
+        }
+    }
+
+    /**
+     * Resolves the BetterModel MountController enum from the pet mount type string.
+     */
+    private static MountControllers resolveMountController(String mountType) {
+        if (mountType == null || mountType.isEmpty())
+            return MountControllers.WALK;
+        String upper = mountType.toUpperCase();
+        if (upper.contains("FLY"))
+            return MountControllers.FLY;
+        return MountControllers.WALK;
     }
 }

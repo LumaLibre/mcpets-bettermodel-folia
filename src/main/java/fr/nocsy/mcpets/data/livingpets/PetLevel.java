@@ -1,27 +1,29 @@
 package fr.nocsy.mcpets.data.livingpets;
 
-import fr.nocsy.mcpets.MCPets;
-import fr.nocsy.mcpets.data.Pet;
-import fr.nocsy.mcpets.data.PetDespawnReason;
-import fr.nocsy.mcpets.data.config.Language;
-import fr.nocsy.mcpets.data.inventories.PetInventory;
-import fr.nocsy.mcpets.data.sql.PlayerData;
-import fr.nocsy.mcpets.events.PetLevelUpEvent;
-import fr.nocsy.mcpets.utils.PetAnnouncement;
-import fr.nocsy.mcpets.utils.Utils;
-import fr.nocsy.mcpets.utils.debug.Debugger;
-import io.lumine.mythic.api.skills.Skill;
-import io.lumine.mythic.core.skills.SkillMetadataImpl;
-import io.lumine.mythic.core.skills.SkillTriggers;
+import java.util.UUID;
+import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
+
 import lombok.Getter;
 import lombok.Setter;
+
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
 
-import java.util.Objects;
-import java.util.Optional;
-import java.util.UUID;
+import fr.nocsy.mcpets.MCPets;
+import fr.nocsy.mcpets.data.Pet;
+import fr.nocsy.mcpets.utils.Utils;
+import fr.nocsy.mcpets.data.sql.PlayerData;
+import fr.nocsy.mcpets.utils.debug.Debugger;
+import fr.nocsy.mcpets.data.config.Language;
+import fr.nocsy.mcpets.utils.PetAnnouncement;
+import fr.nocsy.mcpets.data.PetDespawnReason;
+import fr.nocsy.mcpets.events.PetLevelUpEvent;
+import fr.nocsy.mcpets.data.inventories.PetInventory;
+
+import io.lumine.mythic.core.skills.SkillTriggers;
+import io.lumine.mythic.core.skills.SkillMetadataImpl;
 
 public class PetLevel {
 
@@ -96,24 +98,24 @@ public class PetLevel {
     // Play a skill if the pet has one setup for that level
     private String mythicSkill;
 
-    public PetLevel(Pet pet,
-                    String levelId,
-                    String evolutionId,
-                    int delayBeforeEvolution,
-                    boolean removePrevious,
-                    double maxHealth,
-                    double regeneration,
-                    double resistanceModifier,
-                    double damageModifier,
-                    double power,
-                    int respawnCooldown,
-                    int revokeCooldown,
-                    int inventoryExtension,
-                    String levelName,
-                    double expThreshold,
-                    String announcement,
-                    PetAnnouncement announcementType,
-                    String mythicSkill) {
+    public PetLevel(final Pet pet,
+                    final String levelId,
+                    final String evolutionId,
+                    final int delayBeforeEvolution,
+                    final boolean removePrevious,
+                    final double maxHealth,
+                    final double regeneration,
+                    final double resistanceModifier,
+                    final double damageModifier,
+                    final double power,
+                    final int respawnCooldown,
+                    final int revokeCooldown,
+                    final int inventoryExtension,
+                    final String levelName,
+                    final double expThreshold,
+                    final String announcement,
+                    final PetAnnouncement announcementType,
+                    final String mythicSkill) {
         this.pet = pet;
 
         this.levelId = levelId;
@@ -141,27 +143,42 @@ public class PetLevel {
         assert(levelName != null);
     }
 
+    /** Create a level definition bound to one runtime pet instance. */
+    public PetLevel copyFor(final Pet runtimePet) {
+        return new PetLevel(runtimePet, levelId, evolutionId, delayBeforeEvolution,
+                removePrevious, maxHealth, regeneration, resistanceModifier,
+                damageModifier, power, respawnCooldown, revokeCooldown,
+                inventoryExtension, levelName, expThreshold, announcement,
+                announcementType, mythicSkill);
+    }
+
     /**
      * Throw the level up announcement if setup
      */
-    public void announce(UUID player) {
-        if (announcement != null && !announcement.isEmpty() && player != null) {
-            Player p = Bukkit.getPlayer(player);
-            if (p != null)
-                announcementType.announce(p, announcement);
-        }
+    public void announce(final UUID player) {
+        if (player == null) return;
+        if (announcement == null || announcement.isEmpty()) return;
+
+        final Player p = Bukkit.getPlayer(player);
+        if (p == null) return;
+
+        MCPets.getScheduler().runAtEntity(p, task -> announcementType.announce(p, announcement));
     }
 
     /**
      * Play a skill on level up if setup
      */
-    public void playSkill(UUID owner)
-    {
-        Pet pet = Pet.fromOwner(owner);
-        if (mythicSkill != null && pet.isStillHere()) {
-            Optional<Skill> opt = MCPets.getMythicMobs().getSkillManager().getSkill(mythicSkill);
-            opt.ifPresent(skill -> skill.execute(new SkillMetadataImpl(SkillTriggers.CUSTOM, pet.getActiveMob(), pet.getActiveMob().getEntity())));
-        }
+    public void playSkill(final UUID owner) {
+        if (pet == null) return;
+        if (mythicSkill == null) return;
+
+        final var mob = pet.getActiveMob();
+        if (mob == null || mob.getEntity() == null || mob.getEntity().getBukkitEntity() == null) return;
+        MCPets.getScheduler().runAtEntity(mob.getEntity().getBukkitEntity(), task -> {
+            if (!pet.isStillHere() || pet.getActiveMob() != mob) return;
+            MCPets.getMythicMobs().getSkillManager().getSkill(mythicSkill).ifPresent(skill ->
+                    skill.execute(new SkillMetadataImpl(SkillTriggers.CUSTOM, mob, mob.getEntity())));
+        });
     }
 
     /**
@@ -171,12 +188,10 @@ public class PetLevel {
      * if the permission is satisfied, then it can't evolve : result is false
      * else it can evolve, so result is true
      */
-    public boolean canEvolve(UUID player, Pet evolution) {
-        if (player == null)
-            return false;
+    public boolean canEvolve(final UUID player, final Pet evolution) {
+        if (player == null) return false;
         // If there are no evolutions, then it technically can evolve, towards nothing
-        if (evolution == null)
-            return true;
+        if (evolution == null) return true;
         // If the owner already has the evolution, then we say that the pet can not evolve
         return !Utils.hasPermission(player, evolution.getPermission());
     }
@@ -185,112 +200,110 @@ public class PetLevel {
      * Makes the pet evolves if it has an evolution
      * Gives the permission to the owner to access the new pet
      */
-    public boolean evolve(UUID player, boolean forceEvolution) {
-        return this.evolveTo(player, forceEvolution, Pet.getFromId(evolutionId));
+    public boolean evolve(final UUID player, final boolean forceEvolution) {
+        return evolveTo(player, forceEvolution, Pet.getFromId(evolutionId));
     }
 
     /**
      * Makes the pet evolves if it has an evolution
      * Gives the permission to the owner to access the new pet
      */
-    public boolean evolveTo(UUID player, boolean forceEvolution, Pet evolution) {
-        String evId = "null";
-        if (evolution != null)
-            evId = evolution.getId();
-        Debugger.send("Pet §6" + this.getPet().getId() + "§7 is trying to evolve as §a" + evId);
-        Debugger.send("Checking conditions: §6can evolve ? §a" + canEvolve(player, evolution) + " §7| §6forced ? §a" + forceEvolution);
-        if (canEvolve(player, evolution) || forceEvolution) {
-            if (evolution == null)
+    public boolean evolveTo(final UUID player, final boolean forceEvolution, final Pet petEvolution) {
+        if (petEvolution == null) return false;
+
+        String evId = petEvolution.getId();
+        boolean canEvolve = canEvolve(player, petEvolution);
+
+        Debugger.send("Pet §6" + pet.getId() + "§7 is trying to evolve as §a" + evId);
+        Debugger.send("Checking conditions: §6can evolve ? §a" + canEvolve + " §7| §6forced ? §a" + forceEvolution);
+
+        if (!canEvolve && !forceEvolution) {
+            final Player p = Bukkit.getPlayer(player);
+            if (p != null) {
+                MCPets.getScheduler().runAtEntity(p,
+                        task -> Language.PET_COULD_NOT_EVOLVE.sendMessage(p));
+                Debugger.send("§a" + pet.getId() + "§6 can not evolve into §a" + evolutionId
+                        + "§6 because the §cplayer" + p.getName() + " already owns the evolution§6.");
                 return false;
-
-            // Give the permission to the owner
-            Utils.givePermission(player, evolution.getPermission());
-
-            // Remove the previous permission if it's an enabled feature
-            if (removePrevious) {
-                Utils.removePermission(player, pet.getPermission());
             }
 
-            // We disable the perm check on that one so it doesn't run into a weird synchronisation issue
-            evolution.setCheckPermission(false);
-            // Set the owner as the current player
-            evolution.setOwner(player);
-
-            // Load the player data for the pet
-            PlayerData pd = PlayerData.get(player);
-            // Fetch the saved name
-            String name = pd.getMapOfRegisteredNames().get(pet.getId());
-            if (name != null)
-                evolution.setDisplayName(name, true);
-
-            // Transfer the inventory to the evolution
-            PetInventory petInventory = PetInventory.get(pet);
-            if (petInventory != null) {
-                evolution.setOwner(player);
-                PetInventory evolutionInventory = PetInventory.get(evolution);
-                // If we can not define an inventory in the evolution, then we lose the content so it doesn't make sense
-                if (evolutionInventory == null) {
-                    Bukkit.getLogger().severe("Could not load inventory of pet " + evolutionId + " for player " + player + "\nCritical issue : could not evolve the pet.");
-                    return false;
-                }
-                evolutionInventory.setInventory(petInventory.getInventory());
+            if (evolutionId != null) {
+                MCPets.getLog().warning("The pet " + pet.getId() + " tried to evolve into "
+                        + evolutionId + " but this evolution doesn't exist in MCPets. Please provide the ID of a registered pet.");
+                return false;
             }
 
-            // Clear the stats of the previous level since we are evolving to the next one
-            PetStats.remove(pet.getId(), player);
-
-            // Fetch the owner of the pet, it has to be there to spawn the next pet right
-            Player owner = Bukkit.getPlayer(player);
-            if (owner == null)
-                return false;
-
-            // Spawn the evolution
-            MCPets.getScheduler().runAtEntityLater(owner, () -> {
-                if (!owner.isOnline()) {
-                    return; // Make sure the owner is still here
-                }
-
-                Pet activePet = Pet.fromOwner(player);
-                Location loc = activePet != null && activePet.isStillHere() ?
-                        activePet.getActiveMob().getEntity().getBukkitEntity().getLocation() :
-                        owner.getLocation();
-
-                MCPets.getScheduler().runAtLocation(loc, (task) -> {
-                    // Despawn the previous pet
-                    if (activePet != null && activePet.isStillHere())
-                        activePet.despawn(PetDespawnReason.EVOLUTION);
-
-                    // Spawn the evolution
-                    evolution.spawn(loc, false);
-                });
-            }, delayBeforeEvolution);
-            return true;
-        }
-
-        Player p = Bukkit.getPlayer(player);
-        if (p != null) {
-            Language.PET_COULD_NOT_EVOLVE.sendMessage(p);
-            Debugger.send("§a" + pet.getId() + "§6 can not evolve into §a" + evolutionId
-                    + "§6 because the §cplayer" + p.getName() + " already owns the evolution§6.");
             return false;
         }
 
-        if (evolutionId != null) {
-            Bukkit.getLogger().warning("The pet " + pet.getId() + " tried to evolve into " + evolutionId + " but this evolution doesn't exist in MCPets. Please provide the ID of a registered pet.");
-            return false;
+        // We disable the perm check on that one so it doesn't run into a weird synchronization issue
+        petEvolution.setCheckPermission(false);
+        // Set the owner as the current player
+        petEvolution.setOwner(player);
+
+        // Load the player data for the pet
+        final PlayerData pd = PlayerData.get(player);
+        // Fetch the saved name
+        final String name = pd.getMapOfRegisteredNames().get(pet.getId());
+        if (name != null) petEvolution.setDisplayName(name, true);
+
+        // Transfer the inventory to the evolution
+        final PetInventory petInventory = PetInventory.get(pet);
+        if (petInventory != null) {
+            petEvolution.setOwner(player);
+            final PetInventory evolutionInventory = PetInventory.get(petEvolution);
+            // If we can not define an inventory in the evolution, then we lose the content so it doesn't make sense
+            if (evolutionInventory == null) {
+                MCPets.getLog().severe("Could not load inventory of pet " + evolutionId + " for player " + player + "\nCritical issue : could not evolve the pet.");
+                return false;
+            }
+            evolutionInventory.setInventory(petInventory.getInventory());
         }
-        return false;
+
+        // Clear the stats of the previous level since we are evolving to the next one
+        PetStats.remove(pet.getId(), player);
+
+        // Fetch the owner of the pet, it has to be there to spawn the next pet right
+        final Player owner = Bukkit.getPlayer(player);
+        if (owner == null) return false;
+
+        // Give the permission async and wait for LuckPerms to apply before spawning
+        CompletableFuture<Void> permFuture = Utils.givePermissionAsync(player, petEvolution.getPermission());
+        if (removePrevious) {
+            permFuture = permFuture.thenCompose(v -> Utils.removePermissionAsync(player, pet.getPermission()));
+        }
+
+        // Once permissions are applied, continue on the owner's entity scheduler.
+        permFuture.thenRun(() -> MCPets.getScheduler().runAtEntityLater(owner, () -> {
+            // Make sure the owner is still here
+            final Player o = Bukkit.getPlayer(player);
+            if (o != null) {
+                final Pet activePet = Pet.getActivePetsForOwner(player).stream()
+                        .filter(active -> active.getId().equals(pet.getId()))
+                        .findFirst()
+                        .orElse(null);
+                final Location loc = o.getLocation().clone();
+
+                // Despawn the previous pet
+                final CompletableFuture<Boolean> despawnFuture = activePet == null
+                        ? CompletableFuture.completedFuture(false)
+                        : activePet.despawn(PetDespawnReason.EVOLUTION);
+                despawnFuture.thenRun(() -> petEvolution.spawn(loc, false).thenRun(() ->
+                        petEvolution.setCheckPermission(true)));
+            }
+        }, delayBeforeEvolution));
+
+        return true;
     }
 
     /**
      * Play all the skills, text, sound and everything for the level up animation
      * to the given player
      */
-    public void levelUp(UUID owner) {
-        if (owner == null)
-            return;
+    public void levelUp(final UUID owner, final PetLevel oldLevel) {
+        if (owner == null) return;
 
-        PetLevelUpEvent event = new PetLevelUpEvent(pet, this);
+        final PetLevelUpEvent event = new PetLevelUpEvent(pet, this, oldLevel);
         Utils.callEvent(event);
 
         announce(owner);
@@ -304,8 +317,7 @@ public class PetLevel {
 
     public double getFlatResistanceModifier() {
         double value = resistanceModifier;
-        if (value == 0)
-            return value = 10E-5;
+        if (value == 0) return 10E-5;
         return value;
     }
 
@@ -313,16 +325,15 @@ public class PetLevel {
         return power;
     }
 
-    public int compareTo(PetLevel level)
-    {
+    public int compareTo(final PetLevel level) {
         return Double.compare(this.getExpThreshold(), level.getExpThreshold());
     }
 
     @Override
-    public boolean equals(Object o) {
+    public boolean equals(final Object o) {
         if (this == o) return true;
         if (o == null || getClass() != o.getClass()) return false;
-        PetLevel petLevel = (PetLevel) o;
+        final PetLevel petLevel = (PetLevel) o;
         return Double.compare(petLevel.expThreshold, expThreshold) == 0;
     }
 
@@ -330,4 +341,5 @@ public class PetLevel {
     public int hashCode() {
         return Objects.hash(levelName, expThreshold, announcement);
     }
+
 }
