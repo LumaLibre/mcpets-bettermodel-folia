@@ -295,7 +295,7 @@ public class PetListener implements Listener {
         Player p = e.getPlayer();
         for (Pet pet : new ArrayList<>(Pet.getActivePetsForOwner(p.getUniqueId()))) {
             if (pet.getTamingProgress() < 1) continue;
-            MCPets.getScheduler().runAtEntityLater(p, () -> pet.teleportToPlayer(p), 20L);
+            pet.teleportToPlayer(p);
         }
     }
 

@@ -224,6 +224,7 @@ public class Pet {
     // AI variable
     private @Nullable WrappedTask aiTask;
     private final AtomicBoolean despawning = new AtomicBoolean(false);
+    private final AtomicBoolean relocatingAcrossWorld = new AtomicBoolean(false);
 
     /**
      * Constructor only used to create a fundamental Pet. If you wish to use a pet instance, please refer to copy()
@@ -1140,7 +1141,8 @@ public class Pet {
                 // Do we have a despawn skill to trigger or a skin swap?
                 final Skill despawnSkillMM = Utils.getSkill(despawnSkill);
                 if (despawnSkillMM != null
-                        && reason != PetDespawnReason.SKIN) {
+                        && reason != PetDespawnReason.SKIN
+                        && reason != PetDespawnReason.TELEPORT) {
                     try {
                         despawnSkillMM.execute(new SkillMetadataImpl(SkillTriggers.CUSTOM, mob, mob.getEntity()));
                     } catch (final Exception ex) {
@@ -1181,6 +1183,7 @@ public class Pet {
     private void syncRestartPetsToStorage(final PetDespawnReason reason) {
         if (!GlobalConfig.getInstance().isSpawnPetAfterServerRestart() || owner == null) return;
         if (reason == PetDespawnReason.DISCONNECTION
+                || reason == PetDespawnReason.TELEPORT
                 || reason == PetDespawnReason.SKIN
                 || reason == PetDespawnReason.EVOLUTION
                 || reason == PetDespawnReason.RELOAD) return;
@@ -1236,10 +1239,85 @@ public class Pet {
      * Teleport the pet to the specific location
      */
     public void teleport(final Location loc) {
+        if (loc == null || loc.getWorld() == null) return;
+
         final ActiveMob mob = activeMob;
         final Entity entity = mob == null || mob.getEntity() == null ? null : mob.getEntity().getBukkitEntity();
-        if (entity != null) MCPets.getScheduler().teleportAsync(entity, loc);
-        else despawn(PetDespawnReason.ENTITY_EXPECTED_NOT_FOUND);
+        if (entity == null) {
+            if (!relocatingAcrossWorld.get()) {
+                despawn(PetDespawnReason.ENTITY_EXPECTED_NOT_FOUND);
+            }
+            return;
+        }
+
+        final Runnable teleportTask = () -> {
+            if (activeMob != mob || mob.getEntity() == null) return;
+
+            if (!entity.getWorld().equals(loc.getWorld())) {
+                relocateAcrossWorld();
+                return;
+            }
+
+            MCPets.getScheduler().teleportAsync(entity, loc);
+        };
+
+        if (MCPets.getScheduler().isOwnedByCurrentRegion(entity)) {
+            teleportTask.run();
+        } else {
+            MCPets.getScheduler().runAtEntityWithFallback(entity, task -> teleportTask.run(), () -> {
+                if (!relocatingAcrossWorld.get()) {
+                    despawn(PetDespawnReason.ENTITY_EXPECTED_NOT_FOUND);
+                }
+            });
+        }
+    }
+
+    /**
+     * Display-based models must not be teleported directly between worlds. Their
+     * removal packets can otherwise race the destination world's spawn packets,
+     * causing the client to associate metadata with a recycled entity id.
+     */
+    private void relocateAcrossWorld() {
+        if (!relocatingAcrossWorld.compareAndSet(false, true)) return;
+
+        final UUID expectedOwner = owner;
+        despawn(PetDespawnReason.TELEPORT).whenComplete((ignored, despawnError) -> {
+            if (despawnError != null) {
+                relocatingAcrossWorld.set(false);
+                MCPets.getInstance().getLogger().log(Level.WARNING,
+                        "Could not despawn pet " + id + " for a cross-world move", despawnError);
+                return;
+            }
+
+            // Leave enough time for BetterModel/ModelEngine removal packets from
+            // the previous dimension to be flushed before a fresh model is made.
+            MCPets.getScheduler().runLater(() -> {
+                final Player ownerPlayer = expectedOwner == null
+                        ? null
+                        : MCPets.getScheduler().getPlayer(expectedOwner);
+                if (ownerPlayer == null) {
+                    relocatingAcrossWorld.set(false);
+                    return;
+                }
+
+                final Runnable ownerUnavailable = () -> relocatingAcrossWorld.set(false);
+                MCPets.getScheduler().runAtEntityWithFallback(ownerPlayer, task -> {
+                    if (!ownerPlayer.isOnline() || !expectedOwner.equals(owner)) {
+                        relocatingAcrossWorld.set(false);
+                        return;
+                    }
+
+                    spawn(ownerPlayer, ownerPlayer.getLocation().clone())
+                            .whenComplete((result, spawnError) -> {
+                                relocatingAcrossWorld.set(false);
+                                if (spawnError != null) {
+                                    MCPets.getInstance().getLogger().log(Level.WARNING,
+                                            "Could not respawn pet " + id + " after a cross-world move", spawnError);
+                                }
+                            });
+                }, ownerUnavailable);
+            }, 20L);
+        });
     }
 
     /**
