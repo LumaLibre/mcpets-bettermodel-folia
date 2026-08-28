@@ -17,7 +17,7 @@ import java.util.logging.Logger;
 @Plugin(
     id          = "mcpets-velocity",
     name        = "MCPets-Velocity",
-    version     = "4.2.0",
+    version     = "4.2.1",
     description = "Velocity companion for MCPets – syncs active pets across synced servers.",
     authors     = {"Nocsy"}
 )

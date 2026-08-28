@@ -9,7 +9,7 @@
 
     <groupId>fr.nocsy</groupId>
     <artifactId>mcpets-velocity</artifactId>
-    <version>4.2.0</version>
+    <version>4.2.1</version>
 
     <build>
         <finalName>${project.name}-${project.version}</finalName>
