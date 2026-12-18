@@ -204,22 +204,24 @@ public class PetListener implements Listener {
         UUID uuid = p.getUniqueId();
 
         MCPets.getScheduler().runAtEntityLater(p, () -> {
-            final boolean useVelocity = GlobalConfig.getInstance().isVelocityEnabled()
-                    && GlobalConfig.getInstance().isDatabaseSupport();
+            final boolean useDatabase = GlobalConfig.getInstance().isDatabaseSupport();
+            final boolean useVelocity = GlobalConfig.getInstance().isVelocityEnabled() && useDatabase;
             final boolean isLiveSwitch = useVelocity && VelocitySyncManager.isPlayerSwitching(uuid);
             if (useVelocity) {
                 VelocitySyncManager.clearSwitchingPlayer(uuid);
                 reconnectionPets.remove(uuid);
             }
 
-            if (useVelocity) {
+            if (useDatabase) {
                 MCPets.getScheduler().runAsync(asyncTask -> {
                     PlayerData.reloadAll(uuid);
-                    final Databases.ActivePetRecord record = Databases.loadActivePet(uuid);
+                    final Databases.ActivePetRecord record = useVelocity ? Databases.loadActivePet(uuid) : null;
                     if (isLiveSwitch && record != null) Databases.clearActivePet(uuid);
 
                     MCPets.getScheduler().runAtEntity(p, task -> {
-                        if (p.isOnline()) restoreVelocityPets(p, uuid, record);
+                        if (!p.isOnline()) return;
+                        if (useVelocity) restoreVelocityPets(p, uuid, record);
+                        else restoreLocalPets(p, uuid);
                     });
                 });
             } else {

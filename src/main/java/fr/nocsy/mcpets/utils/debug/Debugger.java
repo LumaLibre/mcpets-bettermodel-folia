@@ -33,8 +33,7 @@ public class Debugger {
             final Player p = Bukkit.getPlayer(uuid);
             if (p == null) continue;
 
-            MCPets.getScheduler().runAtEntity(p,
-                    task -> p.sendMessage(Utils.toComponent("§7[DEBUG]: §6" + msg)));
+            p.sendMessage(Utils.toComponent("§7[DEBUG]: §6" + msg));
         }
     }
 

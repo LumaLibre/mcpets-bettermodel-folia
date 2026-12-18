@@ -18,13 +18,13 @@ public class PlayerDataNoDatabase extends AbstractConfig {
     private final UUID uuid;
     @Getter
     @Setter
-    public ConcurrentHashMap<String, String> mapOfRegisteredNames = new ConcurrentHashMap<>();
+    public volatile ConcurrentHashMap<String, String> mapOfRegisteredNames = new ConcurrentHashMap<>();
     @Getter
     @Setter
-    public ConcurrentHashMap<String, String> mapOfRegisteredInventories = new ConcurrentHashMap<>();
+    public volatile ConcurrentHashMap<String, String> mapOfRegisteredInventories = new ConcurrentHashMap<>();
     @Getter
     @Setter
-    private String lastActivePet;
+    private volatile String lastActivePet;
 
     private PlayerDataNoDatabase(UUID uuid) {
         this.uuid = uuid;
@@ -33,13 +33,13 @@ public class PlayerDataNoDatabase extends AbstractConfig {
     }
 
     public static PlayerDataNoDatabase get(UUID owner) {
-        if (cacheMap.containsKey(owner))
-            return cacheMap.get(owner);
-        else {
-            PlayerDataNoDatabase pdn = new PlayerDataNoDatabase(owner);
-            cacheMap.put(owner, pdn);
-            return pdn;
-        }
+        final PlayerDataNoDatabase cached = cacheMap.get(owner);
+        if (cached != null)
+            return cached;
+
+        final PlayerDataNoDatabase pdn = new PlayerDataNoDatabase(owner);
+        final PlayerDataNoDatabase existing = cacheMap.putIfAbsent(owner, pdn);
+        return existing != null ? existing : pdn;
     }
 
     public void init() {

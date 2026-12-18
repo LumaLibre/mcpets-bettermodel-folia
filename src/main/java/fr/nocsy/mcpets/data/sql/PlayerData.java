@@ -51,26 +51,21 @@ public class PlayerData {
 
     public static PlayerData get(UUID owner) {
 
-        if (registeredData.containsKey(owner)) {
-            return registeredData.get(owner);
+        final PlayerData registered = registeredData.get(owner);
+        if (registered != null) {
+            return registered;
         }
-        else {
-            if (!GlobalConfig.getInstance().isDatabaseSupport()) {
-                PlayerData data = new PlayerData();
-                data.setUuid(owner);
-                PlayerDataNoDatabase pdn = PlayerDataNoDatabase.get(owner);
-                data.setMapOfRegisteredNames(pdn.mapOfRegisteredNames);
-                data.setMapOfRegisteredInventories(pdn.mapOfRegisteredInventories);
-                data.setLastActivePet(pdn.getLastActivePet());
-                registeredData.put(owner, data);
 
-                return data;
-            }
-
-            PlayerData data = new PlayerData(owner);
-            registeredData.put(owner, data);
-            return data;
+        final PlayerData data = new PlayerData(owner);
+        if (!GlobalConfig.getInstance().isDatabaseSupport()) {
+            PlayerDataNoDatabase pdn = PlayerDataNoDatabase.get(owner);
+            data.setMapOfRegisteredNames(pdn.mapOfRegisteredNames);
+            data.setMapOfRegisteredInventories(pdn.mapOfRegisteredInventories);
+            data.setLastActivePet(pdn.getLastActivePet());
         }
+
+        final PlayerData existing = registeredData.putIfAbsent(owner, data);
+        return existing != null ? existing : data;
     }
 
     public static PlayerData getEmpty(UUID owner) {
@@ -117,8 +112,17 @@ public class PlayerData {
         if(GlobalConfig.getInstance().isDatabaseSupport())
             Databases.saveData();
         else {
+            registeredData.values().forEach(PlayerData::syncFlatFile);
             PlayerDataNoDatabase.getCacheMap().values().forEach(PlayerDataNoDatabase::save);
         }
+    }
+
+    private void syncFlatFile() {
+        final PlayerDataNoDatabase pdn = PlayerDataNoDatabase.getCacheMap().get(uuid);
+        if (pdn == null) return;
+        pdn.setMapOfRegisteredNames(mapOfRegisteredNames);
+        pdn.setMapOfRegisteredInventories(mapOfRegisteredInventories);
+        pdn.setLastActivePet(lastActivePet);
     }
 
     public static void reloadAllPlayerData() {

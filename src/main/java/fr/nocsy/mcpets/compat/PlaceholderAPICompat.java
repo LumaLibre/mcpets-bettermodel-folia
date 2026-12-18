@@ -5,6 +5,10 @@ import org.jetbrains.annotations.NotNull;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
+import io.lumine.mythic.core.mobs.ActiveMob;
+import io.lumine.mythic.api.adapters.AbstractEntity;
+
+import fr.nocsy.mcpets.MCPets;
 import fr.nocsy.mcpets.data.Pet;
 import fr.nocsy.mcpets.api.MCPetsAPI;
 import fr.nocsy.mcpets.data.livingpets.PetStats;
@@ -28,12 +32,16 @@ public class PlaceholderAPICompat extends PlaceholderExpansion {
             case "PET_NAME" -> pet.getCurrentName();
             case "PET_ID" -> pet.getId();
             case "PET_DISTANCE" -> String.valueOf(pet.getDistance());
-            case "PET_HEALTH" -> String.valueOf(Math.round(stats != null
-                    ? stats.getCurrentHealth() : pet.getActiveMob().getEntity().getHealth()
-            ));
-            case "PET_MAX_HEALTH" -> String.valueOf(Math.round(stats != null
-                    ? stats.getCurrentLevel().getMaxHealth() : pet.getActiveMob().getEntity().getMaxHealth()
-            ));
+            case "PET_HEALTH" -> {
+                if (stats != null) yield String.valueOf(Math.round(stats.getCurrentHealth()));
+                final AbstractEntity entity = getOwnedEntity(pet);
+                yield entity == null ? defaultOutput : String.valueOf(Math.round(entity.getHealth()));
+            }
+            case "PET_MAX_HEALTH" -> {
+                if (stats != null) yield String.valueOf(Math.round(stats.getCurrentLevel().getMaxHealth()));
+                final AbstractEntity entity = getOwnedEntity(pet);
+                yield entity == null ? defaultOutput : String.valueOf(Math.round(entity.getMaxHealth()));
+            }
             case "PET_ICON_NAME" -> pet.getIcon() != null
                     ? pet.getIcon().getItemMeta().getDisplayName()
                     : "No icon name found.";
@@ -59,6 +67,13 @@ public class PlaceholderAPICompat extends PlaceholderExpansion {
                     : "Resistance modifier not found: Pet is not a living pet.";
             default -> defaultOutput;
         };
+    }
+
+    private static AbstractEntity getOwnedEntity(final Pet pet) {
+        final ActiveMob mob = pet.getActiveMob();
+        if (mob == null || mob.getEntity() == null || mob.getEntity().getBukkitEntity() == null) return null;
+        if (!MCPets.getScheduler().isOwnedByCurrentRegion(mob.getEntity().getBukkitEntity())) return null;
+        return mob.getEntity();
     }
 
     @NotNull

@@ -7,6 +7,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
 
+import com.tcoded.folialib.enums.EntityTaskResult;
 import com.tcoded.folialib.wrapper.task.WrappedTask;
 
 import lombok.Getter;
@@ -222,7 +223,7 @@ public class Pet {
     private volatile boolean recurrent_spawn = false;
 
     // AI variable
-    private @Nullable WrappedTask aiTask;
+    private volatile @Nullable WrappedTask aiTask;
     private final AtomicBoolean despawning = new AtomicBoolean(false);
     private final AtomicBoolean relocatingAcrossWorld = new AtomicBoolean(false);
 
@@ -289,16 +290,22 @@ public class Pet {
     public static void clearStickSignals(final Player p, final String petId) {
         if (p == null)
             return;
-        MCPets.getScheduler().runAtEntity(p, task -> {
-            for (int i = 0; i < p.getInventory().getSize(); i++) {
-                final ItemStack item = p.getInventory().getItem(i);
-                if (Items.isSignalStick(item)
-                        && Pet.getFromSignalStick(item) != null
-                        && Pet.getFromSignalStick(item).getId().equals(petId)) {
-                    p.getInventory().setItem(i, new ItemStack(Material.AIR));
-                }
+        if (MCPets.getScheduler().isOwnedByCurrentRegion(p)) {
+            removeStickSignals(p, petId);
+            return;
+        }
+        MCPets.getScheduler().runAtEntity(p, task -> removeStickSignals(p, petId));
+    }
+
+    private static void removeStickSignals(final Player p, final String petId) {
+        for (int i = 0; i < p.getInventory().getSize(); i++) {
+            final ItemStack item = p.getInventory().getItem(i);
+            if (Items.isSignalStick(item)
+                    && Pet.getFromSignalStick(item) != null
+                    && Pet.getFromSignalStick(item).getId().equals(petId)) {
+                p.getInventory().setItem(i, new ItemStack(Material.AIR));
             }
-        });
+        }
     }
 
     /**
@@ -596,7 +603,7 @@ public class Pet {
                 scheduleSpawn.run();
             }, ownerUnavailable).whenComplete((result, throwable) -> {
                 if (throwable != null) future.completeExceptionally(throwable);
-                else if (result != com.tcoded.folialib.enums.EntityTaskResult.SUCCESS) ownerUnavailable.run();
+                else if (result != EntityTaskResult.SUCCESS) ownerUnavailable.run();
             });
         } else {
             scheduleSpawn.run();
@@ -1011,7 +1018,14 @@ public class Pet {
                         return;
                     }
 
-                    MCPets.getScheduler().runAtEntity(petEntity, petTask -> {
+                    final Runnable petUnavailable = () -> {
+                        if (activeMob != currentMob) return;
+                        Debugger.send("§6[AiManager] : §cPet " + getId() + " is not reachable anymore, so it gets despawned.");
+                        getInstance().despawn(PetDespawnReason.AI_TRACK_DESPAWN);
+                        stopAI();
+                    };
+
+                    MCPets.getScheduler().runAtEntityWithFallback(petEntity, petTask -> {
                         if (!getInstance().isStillHere() || activeMob != currentMob) {
                             Debugger.send("§6[AiManager] : §cPet " + getId() + " is not here, so it gets despawned.");
                             getInstance().despawn(PetDespawnReason.AI_TRACK_DESPAWN);
@@ -1042,6 +1056,8 @@ public class Pet {
                             teleportTick = 4;
                         }
                         if (teleportTick > 0) teleportTick--;
+                    }, petUnavailable).whenComplete((result, throwable) -> {
+                        if (throwable == null && result != EntityTaskResult.SUCCESS) petUnavailable.run();
                     });
                 });
 
@@ -1094,12 +1110,20 @@ public class Pet {
                         if (throwable != null) {
                             despawning.set(false);
                             future.completeExceptionally(throwable);
-                        } else if (result != com.tcoded.folialib.enums.EntityTaskResult.SUCCESS) {
+                        } else if (result != EntityTaskResult.SUCCESS) {
                             retiredTask.run();
                         }
                     });
-        } else {
+        } else if (Bukkit.isPrimaryThread()) {
             despawnTask.run();
+        } else {
+            MCPets.getScheduler().runNextTick(task -> despawnTask.run())
+                    .whenComplete((ignored, throwable) -> {
+                        if (throwable != null) {
+                            despawning.set(false);
+                            future.completeExceptionally(throwable);
+                        }
+                    });
         }
 
         return future;
@@ -1264,11 +1288,15 @@ public class Pet {
         if (MCPets.getScheduler().isOwnedByCurrentRegion(entity)) {
             teleportTask.run();
         } else {
-            MCPets.getScheduler().runAtEntityWithFallback(entity, task -> teleportTask.run(), () -> {
-                if (!relocatingAcrossWorld.get()) {
+            final Runnable entityUnavailable = () -> {
+                if (activeMob == mob && !relocatingAcrossWorld.get()) {
                     despawn(PetDespawnReason.ENTITY_EXPECTED_NOT_FOUND);
                 }
-            });
+            };
+            MCPets.getScheduler().runAtEntityWithFallback(entity, task -> teleportTask.run(), entityUnavailable)
+                    .whenComplete((result, throwable) -> {
+                        if (throwable == null && result != EntityTaskResult.SUCCESS) entityUnavailable.run();
+                    });
         }
     }
 
@@ -1491,19 +1519,29 @@ public class Pet {
     public boolean setMount(final Entity ent) {
         if (ent == null) return false;
 
+        final ActiveMob mob = activeMob;
+        final Entity petEntity = mob == null || mob.getEntity() == null ? null : mob.getEntity().getBukkitEntity();
+        if (petEntity == null) return false;
+
+        if (!MCPets.getScheduler().isOwnedByCurrentRegion(ent)
+                || !MCPets.getScheduler().isOwnedByCurrentRegion(petEntity)) {
+            Debugger.send("§cPet §6" + id + "§c could not be mounted: the rider and the pet are not ticking in the same region.");
+            return false;
+        }
+
         final EntityMountPetEvent event = new EntityMountPetEvent(ent, this);
-        final EntityMountEvent vanillaMountEvent = new EntityMountEvent(ent, activeMob.getEntity().getBukkitEntity());
+        final EntityMountEvent vanillaMountEvent = new EntityMountEvent(ent, petEntity);
         Utils.callEvent(vanillaMountEvent);
         Utils.callEvent(event);
 
         // We still return true as it's a normal situation, not linked to mounting point issue
         if (event.isCancelled() || vanillaMountEvent.isCancelled()) return true;
 
-        if (isStillHere()) {
-            final UUID petUUID = activeMob.getEntity().getUniqueId();
+        if (isStillHere() && activeMob == mob) {
+            final UUID petUUID = mob.getEntity().getUniqueId();
             try {
                 if (!MCPets.getModeler().mountDriver(petUUID, ent, mountType)) {
-                    activeMob.getEntity().getBukkitEntity().addPassenger(ent);
+                    petEntity.addPassenger(ent);
                     return false;
                 }
             } catch (final IllegalStateException ex) {
@@ -1581,6 +1619,11 @@ public class Pet {
         // Respect per-pet configuration flag
         if (!enableSignalStickFromMenu) return;
 
+        if (!MCPets.getScheduler().isOwnedByCurrentRegion(p)) {
+            MCPets.getScheduler().runAtEntity(p, task -> giveStickSignals(p));
+            return;
+        }
+
         clearStickSignals(p, this.id);
 
         if (!p.getInventory().contains(signalStick)) p.getInventory().addItem(signalStick);
@@ -1617,7 +1660,14 @@ public class Pet {
                     }
                 }
                 Debugger.send("§aSending signal §6" + signal + "§a to pet " + id);
-                mob.signalMob(mob.getEntity(), signal);
+                final Entity entity = mob.getEntity().getBukkitEntity();
+                if (MCPets.getScheduler().isOwnedByCurrentRegion(entity)) {
+                    mob.signalMob(mob.getEntity(), signal);
+                } else {
+                    MCPets.getScheduler().runAtEntity(entity, task -> {
+                        if (isStillHere() && activeMob == mob) mob.signalMob(mob.getEntity(), signal);
+                    });
+                }
                 return true;
             } catch (final Exception ex) {
                 return false;

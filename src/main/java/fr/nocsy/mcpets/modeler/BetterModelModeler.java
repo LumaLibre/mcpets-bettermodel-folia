@@ -1,5 +1,6 @@
 package fr.nocsy.mcpets.modeler;
 
+import fr.nocsy.mcpets.MCPets;
 import fr.nocsy.mcpets.data.Pet;
 import fr.nocsy.mcpets.modeler.bone.AbstractNameTag;
 import fr.nocsy.mcpets.modeler.bone.BetterModelNameTag;
@@ -77,7 +78,7 @@ public class BetterModelModeler implements AbstractModeler {
         }
         // Fallback to vanilla check
         Entity petEntity = Bukkit.getEntity(petUUID);
-        if (petEntity == null)
+        if (petEntity == null || !MCPets.getScheduler().isOwnedByCurrentRegion(petEntity))
             return false;
         return petEntity.getPassengers().contains(rider);
     }
@@ -96,7 +97,7 @@ public class BetterModelModeler implements AbstractModeler {
         }
         // Fallback to vanilla
         Entity petEntity = Bukkit.getEntity(petUUID);
-        if (petEntity == null)
+        if (petEntity == null || !MCPets.getScheduler().isOwnedByCurrentRegion(rider))
             return;
         petEntity.removePassenger(rider);
     }
